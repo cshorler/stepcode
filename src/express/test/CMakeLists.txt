@@ -1,7 +1,7 @@
 include_directories(..)
 
 if(SC_GENERATE_LP_SOURCES)
-  include_directories("${PERPLEX_ExpScanner_INCLUDE_DIR}" "${LEMON_ExpParser_INCLUDE_DIR}")
+  include_directories("${RE2C_ExpScanner_INCLUDE_DIR}" "${LEMON_ExpParser_INCLUDE_DIR}")
 endif(SC_GENERATE_LP_SOURCES)
 
 set(EXPRESS_CORE_OBJ
@@ -21,7 +21,6 @@ set(EXPRESS_CORE_OBJ
     $<TARGET_OBJECTS:objlib_alg_c>
     
     # deprecated
-    $<TARGET_OBJECTS:objlib_dict_c>
     $<TARGET_OBJECTS:objlib_info_c>
 )
 
@@ -59,20 +58,59 @@ add_test(NAME scope_find COMMAND test_scope scope_find)
 add_executable(test_type driver.c test_type.c $<TARGET_OBJECTS:objlib_type_c> ${EXPRESS_CORE_OBJ})
 add_test(NAME type_create_user_defined_tag COMMAND test_type type_create_user_defined_tag)
 
-add_test(NAME build_check_express
+add_executable(check-hash "hash_test.c;../hash.c;../../auxlib/bstrlib.c")
+set_property(TARGET check-hash PROPERTY COMPILE_DEFINITIONS "HASH_TESTING;HASH_DEBUG")
+target_link_libraries(check-hash "m")
+
+add_test(NAME test_hash_impl
   WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-  COMMAND ${CMAKE_COMMAND} --build .
-  --target check-express
-  --config $<CONFIGURATION>
+  COMMAND $<TARGET_FILE:check-hash> "${CMAKE_CURRENT_SOURCE_DIR}/hash_names.txt"
   )
+
+add_test(NAME build_check_express
+    WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+    COMMAND ${CMAKE_COMMAND} --build .
+    --target check-express
+    --config $<CONFIGURATION>
+    )
+
+set(SHARED_SRC ../lexsupport.c ../hash.c ../../auxlib/bstrlib.c)
+
+add_executable(check-scanner scanner_test.c $<TARGET_OBJECTS:objlib_expscan_c> ${SHARED_SRC})
+add_dependencies(check-scanner express)
+
+add_executable(check-parser
+               parser_test.c
+               $<TARGET_OBJECTS:objlib_expscan_c>
+               $<TARGET_OBJECTS:objlib_expparse_c>
+               ${SHARED_SRC})
+add_dependencies(check-parser express)
+
+set_property(TARGET check-scanner check-parser
+             APPEND PROPERTY INCLUDE_DIRECTORIES "${RE2C_ExpScanner_INCLUDE_DIR}")
+set_property(TARGET check-scanner check-parser
+             APPEND PROPERTY INCLUDE_DIRECTORIES "${LEMON_ExpParser_INCLUDE_DIR}")
+set_property(TARGET check-scanner check-parser
+             PROPERTY COMPILE_DEFINITIONS "HASH_TESTING")
+
+file(GLOB unit_tests RELATIVE "${CMAKE_BINARY_DIR}" "../../../test/unitary_schemas/*.exp")
+file(GLOB extended_tests RELATIVE "${CMAKE_BINARY_DIR}" "../../../data/*/*.exp")
+    
+foreach(expfile ${unit_tests} ${extended_tests})
+    get_filename_component(id_suffix "${expfile}" NAME_WE)
+    add_test(NAME "test_scanner:${id_suffix}" WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+             COMMAND $<TARGET_FILE:check-scanner> "${expfile}")
+    add_test(NAME "test_parser:${id_suffix}" WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
+             COMMAND $<TARGET_FILE:check-parser> "${expfile}")
+endforeach()
 
 add_test(NAME test_plib_parse_err
   WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
   COMMAND $<TARGET_FILE:check-express> "${CMAKE_CURRENT_SOURCE_DIR}/plib_parse_err.exp"
   )
 
-set_tests_properties( test_plib_parse_err PROPERTIES DEPENDS "build_check_express;$<TARGET_NAME:check-express>" )
-set_tests_properties( test_plib_parse_err build_check_express PROPERTIES LABELS parser )
+set_tests_properties( test_plib_parse_err PROPERTIES DEPENDS "test_hash_impl" )
+set_tests_properties( test_plib_parse_err test_plib_parse_err PROPERTIES LABELS parser )
 
 # Task 0 - Baseline instrumentation test for PE056 in AP242
 # This test captures the PE056 error at line 34148 in 242_mim_lf.exp
