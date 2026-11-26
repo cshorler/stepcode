@@ -114,6 +114,28 @@ read(write(x)) is bit-identical. Clients such as mdiga hash canonical
 values and depend on this. Store free-form data as `json`, not `jsonb`,
 for the same reason.
 
+**Digests are built on write, never on read.** Each Part and each
+representation carries its own content digest, stored next to it. The
+digest of an assembly is a hash of its children's sorted digests (a
+Merkle tree), so the digest of an outgoing stream costs no more than
+reading one row. mdiga already content-addresses its state, so its own
+hashes may serve directly.
+
+**Scale (5000 similar but different requests at once).** Immutable,
+content-addressed pieces can be cached forever:
+- each representation is serialised to Part 21 once per digest, kept in
+  an object or blob store, and served with `ETag` = digest;
+- each Part's Domain Model XML fragment is cached per digest, so a
+  product-structure stream is assembled from cached fragments, and
+  requests that differ only in selection, study or depth share most of
+  them;
+- the database answers only "which digests", which is one indexed query,
+  not a join per representation;
+- deterministic output makes HTTP, CDN and client caches valid.
+
+**Array adapters to provide:** numpy, OpenCascade, VTK, NURBS-Python
+(geomdl); in Tcl, VecTcl, and the HyperMesh C API for bulk I/O.
+
 **Two layers.**
 1. **Exact access** to the MIM (Part 21) and the Domain Model (Part 28),
    from a **data-driven runtime**. Proposed: `exp2python` emits a schema
