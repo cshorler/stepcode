@@ -136,6 +136,27 @@ content-addressed pieces can be cached forever:
 **Array adapters to provide:** numpy, OpenCascade, VTK, NURBS-Python
 (geomdl); in Tcl, VecTcl, and the HyperMesh C API for bulk I/O.
 
+**Geometry is costly to use, not to store.** Exact NURBS parameters are
+small. The cost is in what is done with them: trimming and relimiting,
+B-rep topology, intersections, booleans and evaluation. A fully detailed
+multi-disciplinary product in configuration is far beyond one machine.
+That is why DMU and simulation tools work on tessellations: GPUs draw
+triangles; a mesh is evaluated once and drawn many times, at bounded
+cost per frame; levels of detail are easy; it hides design intent; and
+an FE mesh is itself a tessellation. Consequences:
+- A part has several representations: exact B-rep (Part 21), tessellated
+  (AP242 `tessellated_shape_representation`) at several levels of
+  detail, analysis forms, native CAD. The reader asks for what it needs,
+  e.g. `part.shape(prefer=["tessellated"], lod=2)`; nothing loads until
+  asked.
+- **Derived representations are cache entries.** A tessellation, a
+  defeatured solid or a midsurface is keyed by (input digest, operation,
+  parameters), computed once, stored, and served like any other
+  representation. Per-representation digests are needed for this.
+- **Select before loading.** Requests are scoped by structure, study and
+  space (bounding-volume index, e.g. mdiga bvol/obb), so a client never
+  pulls the whole product.
+
 **Two layers.**
 1. **Exact access** to the MIM (Part 21) and the Domain Model (Part 28),
    from a **data-driven runtime**. Proposed: `exp2python` emits a schema
