@@ -159,8 +159,10 @@ void EXPcleanup( void ) {
  */
 static int EXP_resolve_op_dot_fuzzy( Type selection, Symbol sref, Expression * e,
                                      Variable * v, char * dt, struct Symbol_ ** where, int s_id ) {
+    Symbol *ep;
     Expression item;
     Variable tmp;
+    Linked_List supert, subt, uniqSubs;
     int options = 0;
     struct Symbol_ *w = NULL;
 
@@ -177,15 +179,15 @@ static int EXP_resolve_op_dot_fuzzy( Type selection, Symbol sref, Expression * e
                     *where = w;
                 }
                 *v = tmp;
-                *dt = DICT_type;
+                *dt = OBJ_VARIABLE;
                 return 1;
             } else {
                 return 0;
             }
-        case select_: {
-            Linked_List supert = LISTcreate();
-            Linked_List subt = LISTcreate();
-            Linked_List uniqSubs = LISTcreate();
+        case select_:
+            supert = LISTcreate();
+            subt = LISTcreate();
+            uniqSubs = LISTcreate();
             selection->search_id = s_id;
             LISTdo( selection->u.type->body->list, t, Type ) {
                 int nr = EXP_resolve_op_dot_fuzzy( t, sref, e, v, dt, &w, s_id );
@@ -231,12 +233,12 @@ static int EXP_resolve_op_dot_fuzzy( Type selection, Symbol sref, Expression * e
             LISTfree( subt );
             LISTfree( uniqSubs );
             return options;
-        }
         case enumeration_:
-            item = ( Expression )DICTlookup( TYPEget_enum_tags( selection ), sref.name );
-            if( item ) {
+            ep = HASHsearch(TYPEget_enum_tags( selection ), (Symbol) {.name = sref.name}, HASH_FIND);
+            if (ep) {
+                item = ep->data;
                 *e = item;
-                *dt = DICT_type;
+                *dt = OBJ_ENUM;
                 return 1;
             } else {
                 return 0;
@@ -247,6 +249,7 @@ static int EXP_resolve_op_dot_fuzzy( Type selection, Symbol sref, Expression * e
 }
 
 Type EXPresolve_op_dot( Expression expr, Scope scope ) {
+    Symbol *ep;
     Expression op1 = expr->e.op1;
     Expression op2 = expr->e.op2;
     Variable v = 0;
@@ -328,7 +331,7 @@ Type EXPresolve_op_dot( Expression expr, Scope scope ) {
                         ERRORabort( 0 );
                         return( Type_Bad );
                     }
-
+                    break;
                 default:
                     /* compile-time ambiguous */
                     if( where ) {
@@ -347,10 +350,12 @@ Type EXPresolve_op_dot( Expression expr, Scope scope ) {
                 resolve_failed( expr );
                 return( Type_Bad );
             }
+            /* TODO: now checked in parser?
             if( DICT_type != OBJ_VARIABLE ) {
                 fprintf( stderr, "EXPresolved_op_dot: attribute not an attribute?\n" );
                 ERRORabort( 0 );
             }
+            */
 
             op2->u.variable = v;
             op2->return_type = v->type;
@@ -367,9 +372,11 @@ Type EXPresolve_op_dot( Expression expr, Scope scope ) {
                 resolve_failed( expr );
                 return( Type_Bad );
             }
+            /* TODO: now checked in parser?
             if( DICT_type != OBJ_VARIABLE ) {
                 fprintf( stderr, "ERROR: EXPresolved_op_dot: attribute not an attribute?\n" );
             }
+            */
 
             op2->u.variable = v;
             /* changed to set return_type */
@@ -379,14 +386,16 @@ Type EXPresolve_op_dot( Expression expr, Scope scope ) {
         case enumeration_:
             /* enumerations within a select will be handled by `case select_` above,
              * which calls EXP_resolve_op_dot_fuzzy(). */
-            item = ( Expression )DICTlookup( TYPEget_enum_tags( op1type ), op2->symbol.name );
-            if( !item ) {
+            ep = HASHsearch(TYPEget_enum_tags( op1type ), (Symbol) { .name = op2->symbol.name }, HASH_FIND);
+            if (!ep) {
                 ERRORreport_with_symbol(ENUM_NO_SUCH_ITEM, &op2->symbol,
                                          op1type->symbol.name, op2->symbol.name );
                 resolve_failed( expr );
                 return( Type_Bad );
             }
-
+            
+            /* TODO: ep->data, ep->type? */
+            item = ep->data;
             op2->u.expression = item;
             op2->return_type = item->type;
             resolved_all( expr );
@@ -610,17 +619,24 @@ Type EXPresolve_op_relational( Expression e, Scope s ) {
 
 void EXPresolve_op_default( Expression e, Scope s ) {
     int failed = 0;
-
-    if( OPget_number_of_operands( e->e.op_code ) == 3 ) {
+    int nargs = OPget_number_of_operands( e->e.op_code );
+    
+    if (nargs == 3) {
         EXPresolve( e->e.op3, s, Type_Dont_Care );
         failed = is_resolve_failed( e->e.op3 );
     }
-    if( OPget_number_of_operands( e->e.op_code ) == 2 ) {
+    
+    if (nargs >= 2) {
         EXPresolve( e->e.op2, s, Type_Dont_Care );
         failed |= is_resolve_failed( e->e.op2 );
     }
-    EXPresolve( e->e.op1, s, Type_Dont_Care );
-    if( failed || is_resolve_failed( e->e.op1 ) ) {
+    
+    if (1) { /* (nargs >= 1) */
+        EXPresolve( e->e.op1, s, Type_Dont_Care );
+        failed |= is_resolve_failed( e->e.op1 );
+    }
+    
+    if (failed) {
         resolve_failed( e );
     } else {
         resolved_all( e );

@@ -43,7 +43,7 @@ void DICTprint( Dictionary dict ) {
     Element e;
     DictionaryEntry de;
 
-    HASHlistinit( dict, &de );
+    HASHdo_init( dict, &de, '*' );
 
     while( 0 != ( e = ( HASHlist( &de ) ) ) ) {
         fprintf( stderr, "key <%s>  data <%s>  line <%d>  <\"%c\" %s>  <%s>\n",
@@ -113,7 +113,7 @@ int DICTdefine( Dictionary dict, char * name, void *obj, Symbol * sym, char type
  * their unusual behavior with respect to scoping and visibility rules
  * \sa DICTdefine()
  */
-int DICT_define( Dictionary dict, char * name, void *obj, Symbol * sym, char type ) {
+int DICTdefine_enum( Dictionary dict, char * name, void *obj, Symbol * sym, char type ) {
     struct Element_ e, *e2;
 
     e.key = name;

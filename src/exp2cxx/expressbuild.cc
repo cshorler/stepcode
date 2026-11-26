@@ -15,7 +15,7 @@
 
 // Local function prototypes:
 static void initEnts( Express );
-static Entity findEnt( Entity, char * );
+static Entity findEnt( Entity, const char * );
 
 ComplexCollect::ComplexCollect( Express express )
 /*
@@ -37,7 +37,7 @@ ComplexCollect::ComplexCollect( Express express )
     initEnts( express );
 
     // Next loop through all the entities, building ComplexLists:
-    DICTdo_type_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de_sch ) ) != 0 ) {
         SCOPEdo_entities( schema, ent, de_ent )
         if( ent->search_id == TRUE ) {
@@ -95,7 +95,7 @@ static void initEnts( Express express )
     DictionaryEntry de_sch, de_ent;
     Schema schema;
 
-    DICTdo_type_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de_sch ) ) != 0 ) {
         SCOPEdo_entities( schema, ent, de_ent )
         ent->search_id = FALSE;
@@ -234,7 +234,7 @@ void MultList::processSubExp( Expression exp, Entity super,
     }
 }
 
-static Entity findEnt( Entity ent0, char * name )
+static Entity findEnt( Entity ent0, const char * name )
 /*
  * Returns an entity named name.  The desired entity is likely to be in the
  * same schema as ent0.  findEnt first searches the schema which contains
@@ -255,7 +255,7 @@ static Entity findEnt( Entity ent0, char * name )
     // If we still haven't found it, look through all the entities in the
     // express file:
     express = schema->superscope;
-    DICTdo_type_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
     while( ( sch = ( Scope )DICTdo( &de_sch ) ) != 0 ) {
         if( sch == schema ) {
             // Don't redo the schema which contains ent0 - we did it already.

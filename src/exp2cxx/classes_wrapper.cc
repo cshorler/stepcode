@@ -398,7 +398,7 @@ void SCOPEPrint( Scope scope, FILES * files, Schema schema, ComplexCollect * col
     /* The following was `SCOPEdo_types( scope, t, de ) ... SCOPEod;`
      * Modified Jan 2012 by MAP - moving enums to own dictionary */
     if( scope->enum_table ) {
-        HASHlistinit_by_type( scope->enum_table, &de, OBJ_TYPE );
+        HASHdo_init( scope->enum_table, &de, OBJ_TYPE );
         Type t;
         while( 0 != ( t = ( Type ) DICTdo( &de ) ) ) {
             // First check for one exception:  Say enumeration type B is defined
@@ -434,7 +434,7 @@ void SCOPEPrint( Scope scope, FILES * files, Schema schema, ComplexCollect * col
         fprintf( files->inc, "//    ***** Redefined Enumerations:\n" );
         /* The following was `SCOPEdo_types( scope, t, de ) ... SCOPEod;`
         * Modified Jan 2012 by MAP - moving enums to own dictionary */
-        HASHlistinit_by_type( scope->enum_table, &de, OBJ_TYPE );
+        HASHdo_init( scope->enum_table, &de, OBJ_TYPE );
         Type t;
         while( 0 != ( t = ( Type ) DICTdo( &de ) ) ) {
             if( t->search_id == CANPROCESS && TYPEis_enumeration( t ) ) {
@@ -860,7 +860,7 @@ void SCHEMAprint( Schema schema, FILES * files, void * complexCol, int suffix ) 
             fprintf( createall,
                      "    static const GlobalRuleInitRecord %sGlobalRules[] = {\n"
                      "        { 0, 0 },\n", schemaName );
-            DICTdo_type_init( schema->symbol_table, &de, OBJ_RULE );
+            DICTdo_init( schema->symbol_table, &de, OBJ_RULE );
             while( 0 != ( r = ( Rule )DICTdo( &de ) ) ) {
                 fprintf( createall, "        { \"%s\", ", r->symbol.name );
                 printQuotedInitializer( createall, RULEto_string( r ) );
@@ -876,7 +876,7 @@ void SCHEMAprint( Schema schema, FILES * files, void * complexCol, int suffix ) 
             fprintf( createall,
                      "    static const char * const %sFunctions[] = { 0,\n",
                      schemaName );
-            DICTdo_type_init( schema->symbol_table, &de, OBJ_FUNCTION );
+            DICTdo_init( schema->symbol_table, &de, OBJ_FUNCTION );
             while( 0 != ( f = ( Function )DICTdo( &de ) ) ) {
                 fprintf( createall, "        " );
                 printQuotedInitializer( createall, FUNCto_string( f ) );
@@ -891,7 +891,7 @@ void SCHEMAprint( Schema schema, FILES * files, void * complexCol, int suffix ) 
             fprintf( createall,
                      "    static const char * const %sProcedures[] = { 0,\n",
                      schemaName );
-            DICTdo_type_init( schema->symbol_table, &de, OBJ_PROCEDURE );
+            DICTdo_init( schema->symbol_table, &de, OBJ_PROCEDURE );
             while( 0 != ( p = ( Procedure )DICTdo( &de ) ) ) {
                 fprintf( createall, "        " );
                 printQuotedInitializer( createall, PROCto_string( p ) );
@@ -904,7 +904,7 @@ void SCHEMAprint( Schema schema, FILES * files, void * complexCol, int suffix ) 
                      "sizeof(%sProcedures[0]) - 1 );\n",
                      schemaName, schemaName, schemaName, schemaName );
         } else if( exp2cxx_api_version != 2 ) {
-            DICTdo_type_init( schema->symbol_table, &de, OBJ_RULE );
+            DICTdo_init( schema->symbol_table, &de, OBJ_RULE );
             while( 0 != ( r = ( Rule )DICTdo( &de ) ) ) {
                 fprintf( createall, "    str.clear();\n" );
                 format_for_std_stringout( createall, RULEto_string( r ) );
@@ -914,14 +914,14 @@ void SCHEMAprint( Schema schema, FILES * files, void * complexCol, int suffix ) 
                 fprintf( createall, "%s::schema->AddGlobal_rule(gr);\n",
                          SCHEMAget_name( schema ) );
             }
-            DICTdo_type_init( schema->symbol_table, &de, OBJ_FUNCTION );
+            DICTdo_init( schema->symbol_table, &de, OBJ_FUNCTION );
             while( 0 != ( f = ( Function )DICTdo( &de ) ) ) {
                 fprintf( createall, "    str.clear();\n" );
                 format_for_std_stringout( createall, FUNCto_string( f ) );
                 fprintf( createall, "%s::schema->AddFunction( str );\n",
                          SCHEMAget_name( schema ) );
             }
-            DICTdo_type_init( schema->symbol_table, &de, OBJ_PROCEDURE );
+            DICTdo_init( schema->symbol_table, &de, OBJ_PROCEDURE );
             while( 0 != ( p = ( Procedure )DICTdo( &de ) ) ) {
                 fprintf( createall, "    str.clear();\n" );
                 format_for_std_stringout( createall, PROCto_string( p ) );
@@ -995,7 +995,7 @@ void getMCPrint( Express express, FILE * schema_h, FILE * schema_cc ) {
              "// dictionary (Registry) handle since it doesn't have a\n",
              "// predetermined way to access to the handle.\n" );
     fprintf( schema_cc, "\nSDAI_Model_contents_ptr GetModelContents(char *schemaName) {\n" );
-    DICTdo_type_init( express->symbol_table, &de, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de, OBJ_SCHEMA );
     schema = ( Scope )DICTdo( &de );
     fprintf( schema_cc, "    if(!strcmp(schemaName, \"%s\"))\n", SCHEMAget_name( schema ) );
     fprintf( schema_cc, "        return (SDAI_Model_contents_ptr) new SdaiModel_contents_%s; \n", SCHEMAget_name( schema ) );
@@ -1093,12 +1093,12 @@ void EXPRESSPrint( Express express, ComplexCollect & col, FILES * files ) {
     fprintf( schemainit, "         %sInit (reg);\n", schnm );
 
     /**********  do all schemas ***********/
-    DICTdo_type_init( express->symbol_table, &de, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de ) ) != 0 ) {
         numberAttributes( schema );
     }
 
-    DICTdo_init( express->symbol_table, &de );
+    DICTdo_init( express->symbol_table, &de, '*' );
     bool first = true;
     while( 0 != ( schema = ( Scope )DICTdo( &de ) ) ) {
         if( !first ) {

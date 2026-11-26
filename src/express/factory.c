@@ -2,7 +2,7 @@
 #include "express/type.h"
 #include "express/expr.h"
 
-#include "express/dict.h"
+#include "symbol_impl.h"
 
 /* TODO: use enum? */
 Type Type_Bad;
@@ -137,14 +137,14 @@ void FACTORYinitialize(void) {
 /** Create and return an empty scope inside a parent scope. */
 Scope SCOPEcreate( char type ) {
     Scope d = SCOPE_new();
-    d->symbol_table = DICTcreate( 50 );
+    d->symbol_table = HASHcreate();
     d->type = type;
     return d;
 }
 
 Scope SCOPEcreate_tiny( char type ) {
     Scope d = SCOPE_new();
-    d->symbol_table = DICTcreate( 1 );
+    d->symbol_table = HASHcreate();
     d->type = type;
     return d;
 }
@@ -166,7 +166,7 @@ Scope SCOPEcreate_nostab( char type ) {
 /** Create and return a schema. */
 Schema SCHEMAcreate( void ) {
     Scope s = SCOPEcreate( OBJ_SCHEMA );
-    s->enum_table = DICTcreate(50);
+    s->enum_table = HASHcreate();
     s->u.schema = SCHEMA_new();
     return s;
 }
@@ -174,13 +174,15 @@ Schema SCHEMAcreate( void ) {
 /**
  * create a type with no symbol table
  */
-Type TYPEcreate_nostab( struct Symbol_ *symbol, Scope scope, char objtype ) {
+Type TYPEcreate_nostab( Symbol *symbol, Scope scope, char objtype ) {
+    Symbol e;
     Type t = SCOPEcreate_nostab( OBJ_TYPE );
     TypeHead th = TYPEHEAD_new();
 
     t->u.type = th;
     t->symbol = *symbol;
-    DICTdefine( scope->symbol_table, symbol->name, t, &t->symbol, objtype );
+    e = (Symbol) {.name = symbol->name, .data = t, .type = objtype};
+    HASHsearch( scope->symbol_table, e, HASH_INSERT );
 
     return t;
 }
@@ -212,7 +214,6 @@ Type TYPEcreate_from_body_anonymously( TypeBody tb ) {
     t->u.type = th;
     t->u.type->body = tb;
     t->symbol.name = 0;
-    SYMBOLset( t );
     return t;
 }
 
@@ -222,16 +223,14 @@ TypeBody TYPEBODYcreate( enum type_enum type ) {
     return tb;
 }
 
-Symbol * SYMBOLcreate( char * name, int line, const char * filename ) {
+Symbol *SYMBOLcreate(char * name, int type, int ref_tok, int line, const char * filename) {
     Symbol * sym = SYMBOL_new();
     sym->name = name;
+    sym->type = type;
+    sym->ref_tok = ref_tok;
     sym->line = line;
-    sym->filename = filename; /* NOTE this used the global 'current_filename',
-                               * instead of 'filename'. This func is only
-                               * called in two places, and both calls use
-                               * 'current_filename'. Changed this to avoid
-                               * potential future headaches. (MAP, Jan 12)
-                               */
+    sym->filename = filename;
+    
     return sym;
 }
 
@@ -276,7 +275,6 @@ Variable VARcreate( Expression name, Type type ) {
 Expression EXPcreate( Type type ) {
     Expression e;
     e = EXP_new();
-    SYMBOLset( e );
     e->type = type;
     e->return_type = Type_Unknown;
     return( e );
@@ -289,7 +287,6 @@ Expression EXPcreate( Type type ) {
 Expression EXPcreate_simple( Type type ) {
     Expression e;
     e = EXP_new();
-    SYMBOLset( e );
     e->type = e->return_type = type;
     return( e );
 }
@@ -366,7 +363,9 @@ Expression QUERYcreate( Symbol * local, Expression aggregate ) {
 
     Variable v = VARcreate( e2, Type_Attribute );
 
-    DICTdefine( s->symbol_table, local->name, v, &e2->symbol, OBJ_VARIABLE );
+    HASHsearch( s->symbol_table,
+                (Symbol) {.name = local->name, .data = v, .type = OBJ_VARIABLE},
+                HASH_INSERT );
     e->u.query = QUERY_new();
     e->u.query->scope = s;
     e->u.query->local = v;

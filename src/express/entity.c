@@ -130,7 +130,7 @@ int ENTITYdeclares_variable( Entity e, Variable v ) {
     return false;
 }
 
-static Entity ENTITY_find_inherited_entity( Entity entity, char * name, int down ) {
+static Entity ENTITY_find_inherited_entity( Entity entity, const char * name, int down ) {
     Entity result;
 
     /* avoid searching scopes that we've already searched */
@@ -174,7 +174,7 @@ static Entity ENTITY_find_inherited_entity( Entity entity, char * name, int down
     return 0;
 }
 
-struct Scope_ * ENTITYfind_inherited_entity( struct Scope_ *entity, char * name, int down ) {
+struct Scope_ * ENTITYfind_inherited_entity( struct Scope_ *entity, const char * name, int down ) {
     if( !strcmp( name, entity->symbol.name ) ) {
         return( entity );
     }
@@ -184,8 +184,8 @@ struct Scope_ * ENTITYfind_inherited_entity( struct Scope_ *entity, char * name,
 }
 
 /** find a (possibly inherited) attribute */
-Variable ENTITY_find_inherited_attribute( Entity entity, char * name, int * down, struct Symbol_ ** where ) {
-    Variable result;
+Symbol *ENTITY_find_inherited_attribute( Entity entity, const char * name, int * down, struct Symbol_ ** where ) {
+    Symbol *ep;
 
     /* avoid searching scopes that we've already searched */
     /* this can happen due to several things */
@@ -198,19 +198,19 @@ Variable ENTITY_find_inherited_attribute( Entity entity, char * name, int * down
     entity->search_id = __SCOPE_search_id;
 
     /* first look locally */
-    result = ( Variable )DICTlookup( entity->symbol_table, name );
-    if( result ) {
+    ep = HASHsearch(entity->symbol_table, (Symbol) {.name = name}, HASH_FIND);
+    if (ep) {
         if( down && *down && where ) {
             *where = &entity->symbol;
         }
-        return result;
+        return ep;
     }
 
     /* check supertypes */
     LISTdo( entity->u.entity->supertypes, super, Entity )
-    result = ENTITY_find_inherited_attribute( super, name, down, where );
-    if( result ) {
-        return result;
+    ep = ENTITY_find_inherited_attribute( super, name, down, where );
+    if( ep ) {
+        return ep;
     }
     LISTod;
 
@@ -218,18 +218,18 @@ Variable ENTITY_find_inherited_attribute( Entity entity, char * name, int * down
     if( down ) {
         ++*down;
         LISTdo( entity->u.entity->subtypes, sub, Entity )
-        result = ENTITY_find_inherited_attribute( sub, name, down, where );
-        if( result ) {
-            return result;
+        ep = ENTITY_find_inherited_attribute( sub, name, down, where );
+        if( ep ) {
+            return ep;
         }
         LISTod;
         --*down;
     }
 
-    return 0;
+    return NULL;
 }
 
-Variable ENTITYfind_inherited_attribute( struct Scope_ *entity, char * name,
+Symbol *ENTITYfind_inherited_attribute( struct Scope_ *entity, const char * name,
         struct Symbol_ ** down_sym ) {
     extern int __SCOPE_search_id;
     int down_flag = 0;
@@ -246,6 +246,7 @@ Variable ENTITYfind_inherited_attribute( struct Scope_ *entity, char * name,
  * report errors as appropriate
  */
 Variable ENTITYresolve_attr_ref( Entity e, Symbol * grp_ref, Symbol * attr_ref ) {
+    Symbol *ep;
     Entity ref_entity;
     Variable attr;
     struct Symbol_ *where;
@@ -257,13 +258,14 @@ Variable ENTITYresolve_attr_ref( Entity e, Symbol * grp_ref, Symbol * attr_ref )
             ERRORreport_with_symbol(UNKNOWN_SUPERTYPE, grp_ref, grp_ref->name, e->symbol.name );
             return 0;
         }
-        attr = ( Variable )DICTlookup( ref_entity->symbol_table,
-                                       attr_ref->name );
-        if( !attr ) {
+        ep = HASHsearch(ref_entity->symbol_table, (Symbol) {.name = attr_ref->name}, HASH_FIND);
+        if (!ep) {
             ERRORreport_with_symbol(UNKNOWN_ATTR_IN_ENTITY, attr_ref, attr_ref->name,
                                      ref_entity->symbol.name );
             /*      resolve_failed(e);*/
+            return 0;
         }
+        attr = ep->data;
     } else {
         /* no entity provided, look through supertype chain */
         where = NULL;
@@ -301,18 +303,21 @@ void ENTITYinitialize(void) {
 ** Add an attribute to an entity.
 */
 void ENTITYadd_attribute( Entity entity, Variable attr ) {
-    int rc;
+    Symbol e, *ep;
 
+    memcpy(&e, &attr->name->symbol, sizeof(Symbol));
+    e.data = attr;
+    e.type = OBJ_VARIABLE;
+    
     if( attr->name->type->u.type->body->type != op_ ) {
         /* simple id */
-        rc = DICTdefine( entity->symbol_table, attr->name->symbol.name,
-                         attr, &attr->name->symbol, OBJ_VARIABLE );
+        ep = HASHsearch(entity->symbol_table, e, HASH_INSERT);
     } else {
         /* SELF\ENTITY.SIMPLE_ID */
-        rc = DICTdefine( entity->symbol_table, attr->name->e.op2->symbol.name,
-                         attr, &attr->name->symbol, OBJ_VARIABLE );
+        e.name = attr->name->e.op2->symbol.name;
+        ep = HASHsearch( entity->symbol_table, e, HASH_INSERT);
     }
-    if( rc == 0 ) {
+    if( !ep ) {
         LISTadd_last( entity->u.entity->attributes, attr );
         VARput_offset( attr, entity->u.entity->attribute_count );
         entity->u.entity->attribute_count++;
@@ -403,7 +408,7 @@ Linked_List ENTITYget_all_attributes( Entity entity ) {
 ** \note   If the entity has no attribute with the given name,
 **  VARIABLE_NULL is returned.
 */
-Variable ENTITYget_named_attribute( Entity entity, char * name ) {
+Variable ENTITYget_named_attribute( Entity entity, const char * name ) {
     Variable attribute;
 
     LISTdo( entity->u.entity->attributes, attr, Variable )
@@ -460,14 +465,19 @@ int ENTITYget_attribute_offset( Entity entity, Variable attribute ) {
 ** \note   If the entity has no attribute with the given name,
 **      -1 is returned.
 */
-int ENTITYget_named_attribute_offset( Entity entity, char * name ) {
+int ENTITYget_named_attribute_offset( Entity entity, const char * name ) {
     int offset;
     int value;
+    Symbol *ep;
 
     LISTdo( entity->u.entity->attributes, attr, Variable )
-    if( !strcmp( VARget_simple_name( attr ), name ) )
-        return entity->u.entity->inheritance +
-               VARget_offset( ENTITY_find_inherited_attribute( entity, name, 0, 0 ) );
+    if (!strcmp( VARget_simple_name( attr ), name ) ) {
+        ep = ENTITY_find_inherited_attribute( entity, name, 0, 0 );
+        if (!ep)
+            continue;
+        
+        return entity->u.entity->inheritance + VARget_offset((Variable) ep->data);
+    }
     LISTod;
     offset = 0;
     LISTdo( entity->u.entity->supertypes, super, Entity )

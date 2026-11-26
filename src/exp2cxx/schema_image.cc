@@ -503,7 +503,7 @@ class ImageBuilder {
         if( TYPEget_body( type )->type == enumeration_ &&
                 ENUM_TYPEget_items( type ) ) {
             DictionaryEntry entry;
-            DICTdo_type_init( ENUM_TYPEget_items( type ), &entry, OBJ_ENUM );
+            DICTdo_init( ENUM_TYPEget_items( type ), &entry, OBJ_ENUM );
             Expression expression;
             while( ( expression = ( Expression )DICTdo( &entry ) ) != 0 ) {
                 _enumElements.push_back(
@@ -574,7 +574,7 @@ class ImageBuilder {
             return;
         }
         DictionaryEntry entry;
-        DICTdo_type_init( schema->symbol_table, &entry, OBJ_RULE );
+        DICTdo_init( schema->symbol_table, &entry, OBJ_RULE );
         Rule rule;
         while( ( rule = ( Rule )DICTdo( &entry ) ) != 0 ) {
             char * text = RULEto_string( rule );
@@ -585,7 +585,7 @@ class ImageBuilder {
             free( text );
             _schemaTexts.push_back( record );
         }
-        DICTdo_type_init( schema->symbol_table, &entry, OBJ_FUNCTION );
+        DICTdo_init( schema->symbol_table, &entry, OBJ_FUNCTION );
         Function function;
         while( ( function = ( Function )DICTdo( &entry ) ) != 0 ) {
             char * text = FUNCto_string( function );
@@ -596,7 +596,7 @@ class ImageBuilder {
             free( text );
             _schemaTexts.push_back( record );
         }
-        DICTdo_type_init( schema->symbol_table, &entry, OBJ_PROCEDURE );
+        DICTdo_init( schema->symbol_table, &entry, OBJ_PROCEDURE );
         Procedure procedure;
         while( ( procedure = ( Procedure )DICTdo( &entry ) ) != 0 ) {
             char * text = PROCto_string( procedure );
@@ -618,7 +618,7 @@ class ImageBuilder {
                 continue;
             }
             DictionaryEntry entry;
-            DICTdo_init( dictionaries[dictionary], &entry );
+            DICTdo_init( dictionaries[dictionary], &entry, '*' );
             Rename * rename;
             while( ( rename = ( Rename * )DICTdo( &entry ) ) != 0 ) {
                 const char * original =

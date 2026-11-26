@@ -77,13 +77,13 @@ void print_schemas_separate( Express express, void * complexCol, FILES * files )
                  "    std::string str;\n" );
     }
 
-    DICTdo_type_init( express->symbol_table, &de, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de ) ) != 0 ) {
         numberAttributes( schema );
     }
     while( !complete ) {
         complete = true;
-        DICTdo_type_init( express->symbol_table, &de, OBJ_SCHEMA );
+        DICTdo_init( express->symbol_table, &de, OBJ_SCHEMA );
         while( ( schema = ( Scope )DICTdo( &de ) ) != 0 ) {
             if( schema->search_id == UNPROCESSED ) {
                 /* i.e., if the schema has more ents/types to process in it */
@@ -128,7 +128,7 @@ void print_schemas_separate( Express express, void * complexCol, FILES * files )
     /*******************
     *******************/
 
-    DICTdo_type_init( express->symbol_table, &de, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de ) ) != 0 ) {
         fprintf( files->create,
                  "//////////////// USE statements\n" );
@@ -143,7 +143,7 @@ void print_schemas_separate( Express express, void * complexCol, FILES * files )
     /* Before closing, we have three more situations to deal with (i.e., three
     // types of declarations etc. which could only be printed at the end).
     // Each is explained in the header section of its respective function. */
-    DICTdo_type_init( express->symbol_table, &de, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de ) ) != 0 ) {
         /* (These two tasks are totally unrelated but are done in the same loop
         // for efficiency.) */
@@ -154,7 +154,7 @@ void print_schemas_separate( Express express, void * complexCol, FILES * files )
     }
     /* Third situation:  (Must be dealt with after first, see header comments
     // of addAggrTypedefs.) */
-    DICTdo_type_init( express->symbol_table, &de, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de ) ) != 0 ) {
         if( !( exp2cxx_api_version == 2 && exp2cxx_late_bound ) ) {
             addAggrTypedefs( schema, files->classes );
@@ -192,7 +192,7 @@ static void initializeMarks( Express express )
     DictionaryEntry de_sch, de_ent, de_type;
     Schema schema;
 
-    DICTdo_type_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de_sch ) ) != 0 ) {
         schema->search_id = UNPROCESSED;
         schema->clientData = ( int * )malloc( sizeof( int ) );
@@ -210,7 +210,7 @@ static void cleanupMarks( Express express ) {
     DictionaryEntry de_sch;
     Schema schema;
 
-    DICTdo_type_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
+    DICTdo_init( express->symbol_table, &de_sch, OBJ_SCHEMA );
     while( ( schema = ( Scope )DICTdo( &de_sch ) ) != 0 ) {
         if( schema->clientData ) {
             free( schema->clientData );
@@ -697,11 +697,12 @@ static void addUseRefNames( Schema schema, FILE * create ) {
     Dictionary useRefDict;
     DictionaryEntry de;
     Rename * rnm;
-    char * oldnm, schNm[BUFSIZ+1];
+    const char * oldnm;
+    char schNm[BUFSIZ+1];
     static bool firsttime = true;
 
     if( ( useRefDict = schema->u.schema->usedict ) != NULL ) {
-        DICTdo_init( useRefDict, &de );
+        DICTdo_init( useRefDict, &de, '*' );
         while( ( rnm = ( Rename * )DICTdo( &de ) ) != 0 ) {
             oldnm = ( ( Scope )rnm->object )->symbol.name;
             if( ( strcmp( oldnm, rnm->nnew->name ) ) ) {
@@ -730,7 +731,7 @@ static void addUseRefNames( Schema schema, FILE * create ) {
         }
     }
     if( ( useRefDict = schema->u.schema->refdict ) != NULL ) {
-        DICTdo_init( useRefDict, &de );
+        DICTdo_init( useRefDict, &de, '*' );
         while( ( rnm = ( Rename * )DICTdo( &de ) ) != 0 ) {
             oldnm = ( ( Scope )rnm->object )->symbol.name;
             if( ( strcmp( oldnm, rnm->nnew->name ) ) ) {
