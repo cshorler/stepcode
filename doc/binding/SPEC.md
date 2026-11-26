@@ -108,6 +108,12 @@ neither requires nor prefers numpy.
   the same codec registry as the database column types: one concept.
 - *Tcl:* flat lists of doubles plus a shape, the form HyperMesh takes.
 
+**Exact floats.** Writers emit `REAL` as shortest round-trip text
+(`repr`), including `-0.0` and large exponents such as `1e+16`, so that
+read(write(x)) is bit-identical. Clients such as mdiga hash canonical
+values and depend on this. Store free-form data as `json`, not `jsonb`,
+for the same reason.
+
 **Two layers.**
 1. **Exact access** to the MIM (Part 21) and the Domain Model (Part 28),
    from a **data-driven runtime**. Proposed: `exp2python` emits a schema
