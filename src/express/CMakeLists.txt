@@ -1,3 +1,10 @@
+# The project builds as strict ISO C11 (CMAKE_C_EXTENSIONS OFF); the
+# lexer/parser support code uses POSIX.1-2008 strdup/strndup/strcasecmp.
+# TODO: MSVC has no strcasecmp (_stricmp) - add a shim before Windows CI.
+if(NOT MSVC)
+  add_compile_definitions(_POSIX_C_SOURCE=200809L)
+endif()
+
 include_directories(
   ${CMAKE_BINARY_DIR}/include
   ${CMAKE_CURRENT_SOURCE_DIR}
@@ -84,12 +91,12 @@ list(APPEND EXPRESS_OBJS $<TARGET_OBJECTS:objlib_expparse_c>)
 
 
 if(SC_GENERATE_LP_SOURCES)
-  set_property(TARGET objlib_expparse_c objlib_express_c objlib_lexact_c 
+  set_property(TARGET objlib_expparse_c objlib_express_c objlib_lexsupport_c 
     APPEND PROPERTY INCLUDE_DIRECTORIES "${RE2C_ExpScanner_INCLUDE_DIR}")
-  set_property(TARGET objlib_expscan_c objlib_express_c objlib_lexact_c
+  set_property(TARGET objlib_expscan_c objlib_express_c objlib_lexsupport_c
     APPEND PROPERTY INCLUDE_DIRECTORIES "${LEMON_ExpParser_INCLUDE_DIR}")
   # OBJECT libraries are not targets, and so an explicit dependency is required
-  set_source_files_properties(express.c lexact.c PROPERTIES OBJECT_DEPENDS
+  set_source_files_properties(express.c lexsupport.c PROPERTIES OBJECT_DEPENDS
 	  "${RE2C_ExpScanner_OUTPUT_HEADER};${LEMON_ExpParser_OUTPUT_HEADER}")
 endif()
 

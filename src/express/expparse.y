@@ -168,7 +168,24 @@
 
 Linked_List PARSEnew_schemas;
 
+/* Lemon (SQLite >= 3.4x) calls the stack allocators with an extra
+ * context argument: realloc(ptr, size, ctx) and free(ptr, ctx).
+ * Adapt the C library functions; no allocator context is needed.
+ * (Ported from develop's legacy grammar.) */
+static void *exp_realloc(void *ptr, size_t size, void *ctx) {
+    (void)ctx;
+    return realloc(ptr, size);
 }
+
+static void exp_free(void *ptr, void *ctx) {
+    (void)ctx;
+    free(ptr);
+}
+
+}
+
+%realloc exp_realloc
+%free exp_free
 
 schema_id ::= T_SIMPLE_ID .
 rule_id ::= T_SIMPLE_ID .

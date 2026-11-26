@@ -109,12 +109,16 @@ if(RE2C_EXECUTABLE)
 	  set(RE2C_EXECUTABLE_opts "")
 	endif()
 
+	set(_re2c_outputs ${CMAKE_CURRENT_BINARY_DIR}/${RE2COutput})
 	if(NOT "${RE2C_TARGET_ARG_DEFINES_FILE}" STREQUAL "")
 	  list(APPEND RE2C_EXECUTABLE_opts -t ${RE2C_TARGET_ARG_DEFINES_FILE})
+	  # declare the header as an output so dependents can depend on it
+	  list(APPEND _re2c_outputs
+	    ${CMAKE_CURRENT_BINARY_DIR}/${RE2C_TARGET_ARG_DEFINES_FILE})
 	endif()
 
 	add_custom_command(
-	  OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${RE2COutput}
+	  OUTPUT ${_re2c_outputs}
 	  COMMAND ${RE2C_EXECUTABLE}
 	  ARGS ${RE2C_EXECUTABLE_opts} -o ${RE2COutput} ${CMAKE_CURRENT_SOURCE_DIR}/${RE2CInput}
 	  DEPENDS ${RE2CInput}
@@ -122,13 +126,13 @@ if(RE2C_EXECUTABLE)
 	  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
 	  )
 
-	# TODO: check, for generated sources headers should be included in outputs
 	set(RE2C_${Name}_DEFINED TRUE PARENT_SCOPE)
 	set(RE2C_${Name}_OUTPUTS ${RE2COutput} PARENT_SCOPE)
 	if("${RE2C_TARGET_ARG_DEFINES_FILE}" STREQUAL "")
 	  set(RE2C_${Name}_OUTPUT_HEADER "" PARENT_SCOPE)
 	else()
-	  set(RE2C_${Name}_OUTPUT_HEADER "${RE2C_TARGET_ARG_DEFINES_FILE}" PARENT_SCOPE)
+	  set(RE2C_${Name}_OUTPUT_HEADER
+	    "${CMAKE_CURRENT_BINARY_DIR}/${RE2C_TARGET_ARG_DEFINES_FILE}" PARENT_SCOPE)
 	endif()
 	set(RE2C_${Name}_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}" PARENT_SCOPE)
       endif()

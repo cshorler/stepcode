@@ -1,12 +1,19 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <strings.h>
 
 #include <stdlib.h>
 
 #include "expparse.h"
 #include "lexsupport.h"
 
+/* re2c >= 2 emits the condition enum inline unless it is placed in
+ * a header block; lexsupport.c needs it via expscan.h (-t). */
+/*!header:re2c:on*/
 /*!types:re2c*/
+/*!header:re2c:off*/
+#include "expscan.h"
 
 void yy_push_state(int new_state, struct exp_scanner *scanner);
 int yy_exch_state(int new_state, struct exp_scanner *scanner);
@@ -736,8 +743,8 @@ int yylex(struct exp_scanner *pScanner, struct YYSTYPE *plval)
     }
     <SUBTYPE_CONS> ";" { yy_pop_state(pScanner); return T_SEMICOLON; }
 
-    <P1,P3,COMMENT,SEARCH_SCOPE,ID_CUR_SCOPE,ENUM_ID_LIST,ENUM_REF,
-     ENTITY_REF,DOT_ATTR,CONSTANT,LOCAL,INV_FOR,SUBTYPE_CONS> * {
+    /* one line: re2c >= 2 rejects a condition list split over lines */
+    <P1,P3,COMMENT,SEARCH_SCOPE,ID_CUR_SCOPE,ENUM_ID_LIST,ENUM_REF,ENTITY_REF,DOT_ATTR,CONSTANT,LOCAL,INV_FOR,SUBTYPE_CONS> * {
         yyerror("unregonised input: '%.*s'", pScanner->lineno, 20, pScanner->tok);
     }
     
