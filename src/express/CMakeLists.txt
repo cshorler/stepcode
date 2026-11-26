@@ -1,6 +1,7 @@
 include_directories(
   ${CMAKE_BINARY_DIR}/include
   ${CMAKE_CURRENT_SOURCE_DIR}
+  ${SC_SOURCE_DIR}/src/auxlib
   )
 
 # Depending on whether we're using pre-generated sources or building them on
@@ -10,16 +11,17 @@ if(SC_GENERATE_LP_SOURCES)
     COMPILE_FLAGS "-p -c"
     DEFINES_FILE "expparse.h"
     )
-  PERPLEX_TARGET(ExpScanner expscan.l)
-  ADD_PERPLEX_LEMON_DEPENDENCY(ExpScanner ExpParser)
+  RE2C_TARGET(ExpScanner expscan.l expscan.c
+    COMPILE_FLAGS "-W -Wno-match-empty-string -r -c --tags"
+    DEFINES_FILE "expscan.h"
+    )
+  ADD_RE2C_LEMON_DEPENDENCY(ExpScanner ExpParser)
 
-  add_library(objlib_expscan_c OBJECT ${PERPLEX_ExpScanner_SRC})
+  add_library(objlib_expscan_c OBJECT ${RE2C_ExpScanner_OUTPUTS})
   set_property(TARGET objlib_expscan_c PROPERTY POSITION_INDEPENDENT_CODE ON)
 
   add_library(objlib_expparse_c OBJECT ${LEMON_ExpParser_OUTPUTS})
   set_property(TARGET objlib_expparse_c PROPERTY POSITION_INDEPENDENT_CODE ON)
-  set_source_files_properties(${LEMON_ExpParser_OUTPUTS} PROPERTIES OBJECT_DEPENDS "${PERPLEX_ExpScanner_HDR}")
-
 else(SC_GENERATE_LP_SOURCES)
   add_subdirectory(generated)
   include_directories(generated)
@@ -45,10 +47,8 @@ set(EXPRESS_SOURCES
   schema.c
   resolve.c
   resolve2.c
-  lexact.c
   linklist.c
   error.c
-  dict.c
   hash.c
   alloc.c
   memory.c
@@ -57,6 +57,7 @@ set(EXPRESS_SOURCES
   ordered_attrs.cc
   info.c
   factory.c
+  lexsupport.c
   )
 
 set(EXPRESS_OBJS)
@@ -84,11 +85,12 @@ list(APPEND EXPRESS_OBJS $<TARGET_OBJECTS:objlib_expparse_c>)
 
 if(SC_GENERATE_LP_SOURCES)
   set_property(TARGET objlib_expparse_c objlib_express_c objlib_lexact_c 
-    APPEND PROPERTY INCLUDE_DIRECTORIES "${PERPLEX_ExpScanner_INCLUDE_DIR}")
+    APPEND PROPERTY INCLUDE_DIRECTORIES "${RE2C_ExpScanner_INCLUDE_DIR}")
   set_property(TARGET objlib_expscan_c objlib_express_c objlib_lexact_c
     APPEND PROPERTY INCLUDE_DIRECTORIES "${LEMON_ExpParser_INCLUDE_DIR}")
   # OBJECT libraries are not targets, and so an explicit dependency is required
-  set_source_files_properties(express.c lexact.c PROPERTIES OBJECT_DEPENDS "${PERPLEX_ExpScanner_HDR};${LEMON_ExpParser_HDR}")
+  set_source_files_properties(express.c lexact.c PROPERTIES OBJECT_DEPENDS
+	  "${RE2C_ExpScanner_OUTPUT_HEADER};${LEMON_ExpParser_OUTPUT_HEADER}")
 endif()
 
 if(BUILD_SHARED_LIBS OR NOT BUILD_STATIC_LIBS)
@@ -134,11 +136,17 @@ set(CHECK_EXPRESS_SOURCES
   inithook.c
   )
 
+SET(EXPRESS_PRIVATE_HDRS
+  exptoks.h
+  stack.h
+  lexsupport.h
+  )
+
 add_executable(check-express ${CHECK_EXPRESS_SOURCES})
 if(BUILD_SHARED_LIBS OR NOT BUILD_STATIC_LIBS)
-  target_link_libraries(check-express express)
+  target_link_libraries(check-express express auxlib)
 else()
-  target_link_libraries(check-express express-static)
+  target_link_libraries(check-express express-static auxlib)
   target_compile_definitions(check-express PRIVATE SC_STATIC)
 endif()
 install(TARGETS check-express
