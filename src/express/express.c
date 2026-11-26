@@ -73,23 +73,28 @@
 #include <setjmp.h>
 #include <errno.h>
 
+
 #include "express/memory.h"
+#include "express/hash.h"
 #include "express/basic.h"
 #include "express/express.h"
 #include "express/resolve.h"
 #include "express/factory.h"
-#include "stack.h"
 #include "express/scope.h"
+#include "express/exp_kw.h"
+
+#include "stack.h"
 #include "token_type.h"
+#include "lexsupport.h"
 #include "expparse.h"
 #include "expscan.h"
-#include "parse_data.h"
-#include "express/lexact.h"
 
+#if 0
 void * ParseAlloc( void * ( *mallocProc )( size_t ) );
 void ParseFree( void * parser, void ( *freeProc )( void * ) );
 void Parse( void * parser, int tokenID, YYSTYPE data, parse_data_t parseData );
 void ParseTrace(FILE *TraceFILE, char *zTracePrompt);
+#endif
 
 Linked_List EXPRESS_path;
 int EXPRESSpass;
@@ -107,13 +112,14 @@ bool    EXPRESSignore_duplicate_schemas      = false;
 Function funcdef(char *name, int pcount, Type ret_typ);
 void procdef(char *name, int pcount);
 void BUILTINSinitialize(void);
-Dictionary EXPRESSbuiltins; /* procedures/functions */
+Hash_Table EXPRESSbuiltins; /* procedures/functions */
 
 
 struct Scope_ * FUNC_NVL;
 struct Scope_ * FUNC_USEDIN;
+#if 0
 extern Express yyexpresult;
-
+#endif
 
 extern Linked_List PARSEnew_schemas;
 void SCOPEinitialize( void );
@@ -254,7 +260,6 @@ void EXPRESSinitialize( void ) {
     ERRORinitialize();
 
     HASHinitialize();   /* comes first - used by just about everything else! */
-    DICTinitialize();
     LISTinitialize();   /* ditto */
     STACKinitialize();
     PASSinitialize();
@@ -277,8 +282,6 @@ void EXPRESSinitialize( void ) {
     /*    LOOP_CTLinitialize();*/
     STMTinitialize();
 
-    SCANinitialize();
-   
     BUILTINSinitialize();
 
     EXPRESS_PATHinit(); /* note, must follow defn of errors it needs! */
@@ -288,12 +291,10 @@ void EXPRESSinitialize( void ) {
 void EXPRESScleanup( void ) {
     EXPRESS_PATHfree();
 
-    DICTcleanup();
     ERRORcleanup();
     RESOLVEcleanup();
     TYPEcleanup();
     EXPcleanup();
-    SCANcleanup();
     LISTcleanup();
 }
 
@@ -303,8 +304,10 @@ void EXPRESScleanup( void ) {
 ** Parse an Express source file into the Working Form.
 */
 void EXPRESSparse( Express model, FILE * fp, char * filename ) {
+#if 0
     yyexpresult = model;
-
+#endif
+    
     if( !fp ) {
         fp = fopen( filename, "r" );
     }
@@ -341,12 +344,12 @@ void EXPRESSparse( Express model, FILE * fp, char * filename ) {
         }
 
         model->u.express->basename = ( char * )malloc( length + 1 );
-        memcpy( model->u.express->basename, filename, length );
+        memcpy( model->u.express->basename, start, length );
         model->u.express->basename[length] = '\0';
 
         /* get new copy of filename to avoid being smashed */
         /* by subsequent lookups on EXPRESS_path */
-        model->u.express->filename = SCANstrdup( filename );
+        model->u.express->filename = strdup( filename );
         filename = model->u.express->filename;
     }
 
@@ -354,6 +357,57 @@ void EXPRESSparse( Express model, FILE * fp, char * filename ) {
     PARSERrun( filename, model->u.express->file = fp );
 }
 
+static Express PARSERrun( char * filename, FILE * fp ) {
+    int tok;
+    struct YYSTYPE yylval;
+    struct YYSTATE *pState;
+    void *pParser, *pScanner;
+
+    pScanner = yylexAlloc();
+    pState = yystateAlloc();
+    pParser = yyparseAlloc(malloc);
+    
+    if( print_objects_while_running & OBJ_PASS_BITS ) {
+        fprintf( stderr, "parse (pass %d)\n", EXPRESSpass );
+    }
+
+    if( print_objects_while_running & OBJ_SCHEMA_BITS ) {
+        fprintf( stderr, "parse: %s (schema file)\n", filename );
+    }
+    
+    yylexInit(pScanner, pState, fp);
+    
+    yyparseTrace(stderr, "dbg: ");
+    while ((tok = yylex(pScanner, &yylval))) {
+        yyparse(pParser, tok, &yylval, pState);
+    }
+    yyparse(pParser, 0, &yylval, pState);
+
+#if 0
+    /* want 0 on success, 1 on invalid input, 2 on memory exhaustion */
+    if( yyerrstatus != 0 ) {
+        fprintf( stderr, ">> Bailing! (yyerrstatus = %d)\n", yyerrstatus );
+        ERRORreport( ERROR_bail_out );
+        /* free model and model->u.express */
+        return 0;
+    }
+    EXPRESSpass = 1;
+    
+#endif
+
+    /* TODO: yylexFree(pScanner) */
+    yyparseFree(pParser, free);
+    /*
+    yylexFree(pScanner);
+    yystateFree(pState);
+    */
+
+#if 0
+    return yyexpresult;
+#endif
+}
+
+#if 0
 /* TODO LEMON ought to put this in expparse.h */
 void parserInitState(void);
 
@@ -402,6 +456,7 @@ static Express PARSERrun( char * filename, FILE * fp ) {
 
     return yyexpresult;
 }
+#endif
 
 /**
  * find the final object to which a rename points
@@ -410,52 +465,50 @@ static Express PARSERrun( char * filename, FILE * fp ) {
  *
  * Sept 2013 - remove unused param enum rename_type type (TODO should this be used)?
  */
-static void * SCOPEfind_for_rename( Scope schema, char * name ) {
-    void *result;
-    Rename * rename;
+static Symbol *SCOPEfind_for_rename( Scope schema, const char * name ) {
+    Symbol *ep;
 
     /* object can only appear in top level symbol table */
     /* OR in another rename clause */
-
-    result = DICTlookup( schema->symbol_table, name );
-    if( result ) {
-        return result;
+    ep = HASHsearch(schema->symbol_table, (Symbol) {.name = name}, HASH_FIND);
+    if( ep ) {
+        return ep;
     }
 
     /* Occurs in a fully USE'd schema? */
     LISTdo( schema->u.schema->use_schemas, use_schema, Schema ) {
         /* follow chain'd USEs */
-        result = SCOPEfind_for_rename( use_schema, name );
-        if( result ) {
-            return( result );
+        ep = SCOPEfind_for_rename( use_schema, name );
+        if (ep) {
+            return ep;
         }
     } LISTod;
 
     /* Occurs in a partially USE'd schema? */
-    rename = ( Rename * )DICTlookup( schema->u.schema->usedict, name );
-    if( rename ) {
-        RENAMEresolve( rename, schema );
-        DICT_type = rename->type;
-        return( rename->object );
+    ep = HASHsearch(schema->u.schema->usedict, (Symbol) {.name = name}, HASH_FIND);
+    if( ep ) {
+        RENAMEresolve( ep->data, schema );
+        return ep;
     }
 
     LISTdo( schema->u.schema->uselist, r, Rename * )
     if( !strcmp( ( r->nnew ? r->nnew : r->old )->name, name ) ) {
         RENAMEresolve( r, schema );
-        DICT_type = r->type;
-        return( r->object );
+        ep = SCOPEfind_for_rename( r->schema, r->old->name );
+        if (ep) {
+            return ep;
+        }
     }
     LISTod;
 
     /* we are searching for an object to be interfaced from this schema. */
     /* therefore, we *never* want to look at things which are REFERENCE'd */
     /* *into* the current schema.  -snc */
-
-    return 0;
+    return NULL;
 }
 
 void RENAMEresolve( Rename * r, Schema s ) {
-    void *remote;
+    Symbol *remote;
 
     /*   if (is_resolved_rename_raw(r->old)) return;*/
     if( r->object ) {
@@ -475,13 +528,13 @@ void RENAMEresolve( Rename * r, Schema s ) {
     resolve_in_progress_raw( r->old );
 
     remote = SCOPEfind_for_rename( r->schema, r->old->name );
-    if( remote == 0 ) {
+    if (!remote) {
         ERRORreport_with_symbol( REF_NONEXISTENT, r->old,
                                  r->old->name, r->schema->symbol.name );
         resolve_failed_raw( r->old );
     } else {
-        r->object = remote;
-        r->type = DICT_type;
+        r->object = remote->data;
+        r->type = remote->type;
         switch( r->rename_type ) {
             case use:
                 SCHEMAdefine_use( s, r );
@@ -497,30 +550,35 @@ void RENAMEresolve( Rename * r, Schema s ) {
 
 #ifdef using_enum_items_is_a_pain
 static void RENAMEresolve_enum( Type t, Schema s ) {
-    DictionaryEntry de;
+    Hash_Iterator it;
+    Symbol *ep;
     Expression      x;
 
-    DICTdo_init( t->symbol_table, &de, OBJ_EXPRESSION );
-    while( 0 != ( x = ( Expression )DICTdo( &de ) ) ) {
+    HASHdo_init( t->symbol_table, &it, OBJ_EXPRESSION );
+    while( (ep = HASHdo( &it )) ) {
+        x = ep->data;
+        /* TODO: if this isn't required, should we delete it? */
         /*      SCHEMAadd_use(s, v*/
         /*          raw(x->symbol.name);*/
     }
 }
 #endif
 
-Schema EXPRESSfind_schema( Dictionary modeldict, char * name ) {
+Schema EXPRESSfind_schema( Hash_Table modeldict, const char *name ) {
+    Symbol *ep;
     Schema s;
     FILE * fp;
-    char * src, *dest;
-    char lower[MAX_SCHEMA_FILENAME_SIZE];   /* avoid lowerizing original */
+    const char *src;
+    char lower[MAX_SCHEMA_FILENAME_SIZE], *dest;
 
     if( print_objects_while_running & OBJ_SCHEMA_BITS ) {
         fprintf( stderr, "pass %d: %s (schema reference)\n",
                  EXPRESSpass, name );
     }
 
-    s = ( Schema )DICTlookup( modeldict, name );
-    if( s ) {
+    ep = HASHsearch(modeldict, (Symbol) {.name = name}, HASH_FIND);
+    if (ep) {
+        s = ep->data;
         return s;
     }
 
@@ -548,12 +606,12 @@ Schema EXPRESSfind_schema( Dictionary modeldict, char * name ) {
                      EXPRESSpass, dir->full );
         }
 
-        express = PARSERrun( SCANstrdup( dir->full ), fp );
+        express = PARSERrun( strdup( dir->full ), fp );
         if( express ) {
-            s = ( Schema )DICTlookup( modeldict, name );
-        }
-        if( s ) {
-            return s;
+            ep = HASHsearch(modeldict, (Symbol) {.name = name}, HASH_FIND);
+            if( ep ) {
+                return ep->data;
+            }
         }
         ERRORreport( SCHEMA_NOT_IN_OWN_SCHEMA_FILE,
                      name, dir->full );
@@ -574,7 +632,7 @@ Schema EXPRESSfind_schema( Dictionary modeldict, char * name ) {
  * because of partial schema references
  * \sa connect_schema_lists()
  */
-static void connect_lists( Dictionary modeldict, Schema schema, Linked_List list ) {
+static void connect_lists( Hash_Table modeldict, Schema schema, Linked_List list ) {
     Rename * r;
 
     /* translate symbols to schemas */
@@ -595,7 +653,7 @@ static void connect_lists( Dictionary modeldict, Schema schema, Linked_List list
  * same as `connect_lists` except for full schemas
  * \sa connect_lists()
  */
-static void connect_schema_lists( Dictionary modeldict, Schema schema, Linked_List schema_list ) {
+static void connect_schema_lists( Hash_Table modeldict, Schema schema, Linked_List schema_list ) {
     Symbol * sym;
     Schema ref_schema;
 
@@ -623,8 +681,10 @@ void EXPRESSresolve( Express model ) {
     /* comes first - DEL */
 
     Schema schema;
-    DictionaryEntry de;
+    Hash_Iterator it;
+    Symbol *ep;
 
+    /* TODO: do we really need to use setjmp? */
     jmp_buf env;
     if( setjmp( env ) ) {
         return;
@@ -671,8 +731,10 @@ void EXPRESSresolve( Express model ) {
     }
 
     /* connect the object in each rename clause to the real object */
-    DICTdo_init( model->symbol_table, &de, OBJ_SCHEMA );
-    while( 0 != ( schema = ( Schema )DICTdo( &de ) ) ) {
+    HASHdo_init( model->symbol_table, &it, OBJ_SCHEMA );
+    while( (ep = HASHdo(&it)) ) {
+        schema = ep->data;
+        
         if( is_not_resolvable( schema ) ) {
             continue;
         }
@@ -706,8 +768,10 @@ void EXPRESSresolve( Express model ) {
         fprintf( stderr, "pass %d: resolving sub and supertypes\n", EXPRESSpass );
     }
 
-    DICTdo_init( model->symbol_table, &de, OBJ_SCHEMA );
-    while( 0 != ( schema = ( Schema )DICTdo( &de ) ) ) {
+    HASHdo_init( model->symbol_table, &it, OBJ_SCHEMA );
+    while( (ep = HASHdo(&it)) ) {
+        schema = ep->data;
+        
         if( is_not_resolvable( schema ) ) {
             continue;
         }
@@ -737,8 +801,10 @@ void EXPRESSresolve( Express model ) {
         fprintf( stderr, "pass %d: resolving implied USE's\n", EXPRESSpass );
     }
 
-    DICTdo_init( model->symbol_table, &de, OBJ_SCHEMA );
-    while( 0 != ( schema = ( Schema )DICTdo( &de ) ) ) {
+    HASHdo_init( model->symbol_table, &it, OBJ_SCHEMA );
+    while( (ep = HASHdo(&it)) ) {
+        schema = ep->data;
+        
         if( is_not_resolvable( schema ) ) {
             continue;
         }
@@ -749,8 +815,11 @@ void EXPRESSresolve( Express model ) {
         }
 
         if( schema->u.schema->usedict ) {
-            DICTdo_init( schema->u.schema->usedict, &fg, '*' )
-            while( 0 != ( r = ( Rename )DICTdo( &fg ) ) ) {
+            Hash_Iterator iv;
+            HASHdo_init( schema->u.schema->usedict, &iv, OBJ_ANY )
+            while( (ep = HASHdo( &iv )) ) {
+                r = ep->data;
+                
                 if( ( r->type = OBJ_TYPE ) && ( ( Type )r->object )->body &&
                         TYPEis_enumeration( ( Type )r->object ) ) {
                     RENAMEresolve_enum( ( Type )r->object, schema );
@@ -774,12 +843,16 @@ void EXPRESSresolve( Express model ) {
     }
 
     /* mark everything resolved if possible */
-    DICTdo_init( model->symbol_table, &de, '*' );
-    while( 0 != ( schema = ( Schema )DICTdo( &de ) ) ) {
+#if 0
+    HASHdo_init( model->symbol_table, &it, '*' );
+    while( (ep = HASHdo( &it ) ) ) {
+         schema = it->data;
+        
         if( is_resolvable( schema ) ) {
             resolved_all( schema );
         }
     }
+#endif
 }
 
 Function funcdef(char *name, int pcount, Type ret_typ) {
@@ -789,7 +862,7 @@ Function funcdef(char *name, int pcount, Type ret_typ) {
     f->u.func->return_type = ret_typ;
     f->u.func->builtin = true;
     resolved_all(f);
-    DICTdefine(EXPRESSbuiltins, name, f, 0, OBJ_FUNCTION);
+    HASHsearch(EXPRESSbuiltins, (Symbol) {.name = name, .data = f, .type = OBJ_FUNCTION}, HASH_INSERT);
     return f;
 }
 
@@ -799,11 +872,11 @@ void procdef(char *name, int pcount) {
     p->u.proc->pcount = pcount;
     p->u.proc->builtin = true;
     resolved_all(p);
-    DICTdefine(EXPRESSbuiltins, name, p, 0, OBJ_PROCEDURE);
+    HASHsearch(EXPRESSbuiltins, (Symbol) {.name = name, .data = p, .type = OBJ_PROCEDURE}, HASH_INSERT);
 }
 
 void BUILTINSinitialize(void) {
-    EXPRESSbuiltins = DICTcreate( 35 );
+    EXPRESSbuiltins = HASHcreate();
     procdef("INSERT", 3 );
     procdef("REMOVE", 2 );
 
