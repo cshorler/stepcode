@@ -377,6 +377,16 @@ for joint in study.interfaces:
 
 ## 5. Open questions
 
+- **Reuse by design phase.** Concept: dozens of similar structures,
+  sized differently, rarely sharing parts. Correspondence across
+  concepts is by *role* (same path, e.g. `/Wing/Rib.3`) and by template
+  provenance, not by identity; `diff` across concepts then shows the
+  sizing differences that drive trade studies. Later phases: real reuse
+  of parts and major components, by identity across products, with a
+  `where_used` query, component sub-streams keyed by subtree digest and
+  uids derived from the definition. Deferred until mdiga reaches that
+  phase.
+
 | Question | Note |
 |---|---|
 | Domain Model source: EXPRESS (via our parser, Part 28 configuration) or the published XSD | the `.stpx` namespace is under `standards.iso.org/iso/ts/10303/-4442/`; check what is published there |
