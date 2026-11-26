@@ -94,6 +94,20 @@ psycopg adapters; Tcl: tdbc or pgtcl), not SQL:
 Adapters **report** every lossy mapping (for example `float8` feeding
 `REAL(15)`).
 
+**Numeric arrays: one neutral form, adapters at the edge.** The client
+may hold knots, control nets and weights in any format, so the binding
+neither requires nor prefers numpy.
+- *In:* anything with the buffer protocol, `__array__`, or nested
+  sequences of numbers.
+- *Out:* a small read-only `stepcode.Array` (shape, float64 storage in
+  `array.array`) that is a `Sequence`, exports the buffer protocol and
+  `__array__`, so `np.asarray(s.points)` is zero-copy without numpy
+  being a dependency.
+- *Adapters:* `ap242.open(src, arrays=numpy)` or a registered codec
+  (torch, OCC, the client's own type) converts on the way out. This is
+  the same codec registry as the database column types: one concept.
+- *Tcl:* flat lists of doubles plus a shape, the form HyperMesh takes.
+
 **Two layers.**
 1. **Exact access** to the MIM (Part 21) and the Domain Model (Part 28),
    from a **data-driven runtime**. Proposed: `exp2python` emits a schema
