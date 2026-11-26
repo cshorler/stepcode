@@ -168,7 +168,12 @@ Identity (uids, ids) and content (digest) stay separate.
 from the database as stpx through an adapter (an application component
 or a database extension); representations are streamed on request over a
 separate connection; the octree and spatial envelopes are queryable
-remotely. Which side owns the adapter is open. Tessellated and blob-held
+remotely. The adapter belongs to neither: it is a separate project (proposed:
+in the stepcode organisation), depending on the stepcode binding and on
+the source's public object model; neither depends on it. Generic parts
+(codec registry, stream server with ETag/digest caching, spatial query
+pass-through) live in its core; each source mapping (mdiga first) is a
+plugin. Tessellated and blob-held
 representations wait until a need is demonstrated: with IGA, NURBS are
 the analysis form and tessellation is only for rendering; results such
 as deflections stay in the application.
