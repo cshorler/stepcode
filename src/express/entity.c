@@ -269,7 +269,8 @@ Variable ENTITYresolve_attr_ref( Entity e, Symbol * grp_ref, Symbol * attr_ref )
     } else {
         /* no entity provided, look through supertype chain */
         where = NULL;
-        attr = ENTITYfind_inherited_attribute( e, attr_ref->name, &where );
+        ep = ENTITYfind_inherited_attribute( e, attr_ref->name, &where );
+        attr = ep ? ( Variable )ep->data : NULL;
         if( !attr /* was ref_entity? */ ) {
             ERRORreport_with_symbol(UNKNOWN_ATTR_IN_ENTITY,
                                      attr_ref, attr_ref->name,

@@ -33,15 +33,8 @@
  */
 
 #include "express/symbol.h"
-#include "symbol_impl.h"
-
-struct Symbol_ *SYMBOL_new() {
-    return ALLOC_new(&SYMBOL_fl);
-}
-
-void SYMBOL_destroy(struct Symbol_ *x) {
-    ALLOC_destroy(&SYMBOL_fl,(Freelist *)(Generic)x);
-}
+/* SYMBOL_new / SYMBOL_destroy are C99 inline functions in
+ * symbol_impl.h; the external definitions are emitted in hash.c */
 
 /** Initialize the Symbol module */
 void SYMBOLinitialize( void ) {

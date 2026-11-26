@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "sc_memmgr.h"
+#include <stdlib.h>
 
 #include "lexsupport.h"
 #include "expparse.h"
@@ -136,11 +136,11 @@ struct kw_token_def reserved_keywords[] = {
 
 
 struct intList *intListCreate (void) {
-    struct intList * il = sc_malloc(sizeof(struct intList));
+    struct intList * il = malloc(sizeof(struct intList));
 	if (il) {
-		il->entry = sc_malloc(sizeof(int));
+		il->entry = malloc(sizeof(int));
 		if (!il->entry) {
-			sc_free(il);
+			free(il);
 			il = NULL;
 		} else {
             il->entry[0] = 0;
@@ -166,7 +166,7 @@ int intListAllocMin (struct intList * il, int msz) {
 	if (il->mlen == msz) return BSTR_OK;
 	nsz = ((size_t) msz) * sizeof(int);
 	if (nsz < (size_t) msz) return BSTR_ERR;
-	l = sc_realloc(il->entry, nsz);
+	l = realloc(il->entry, nsz);
 	if (!l) return BSTR_ERR;
 	il->mlen = msz;
 	il->entry = l;
@@ -175,11 +175,11 @@ int intListAllocMin (struct intList * il, int msz) {
 }
 
 struct scopeList *scopeListCreate (void) {
-    struct scopeList * sl = sc_malloc(sizeof(struct scopeList));
+    struct scopeList * sl = malloc(sizeof(struct scopeList));
 	if (sl) {
-		sl->entry = sc_malloc(sizeof(struct scope_def));
+		sl->entry = malloc(sizeof(struct scope_def));
 		if (!sl->entry) {
-			sc_free(sl);
+			free(sl);
 			sl = NULL;
 		} else {
 			sl->qty = 0;
@@ -204,7 +204,7 @@ int scopeListAllocMin (struct scopeList * sl, int msz) {
 	if (sl->mlen == msz) return BSTR_OK;
 	nsz = ((size_t) msz) * sizeof(struct scope_def);
 	if (nsz < (size_t) msz) return BSTR_ERR;
-	l = sc_realloc(sl->entry, nsz);
+	l = realloc(sl->entry, nsz);
 	if (!l) return BSTR_ERR;
 	sl->mlen = msz;
 	sl->entry = l;
@@ -242,7 +242,7 @@ struct exp_scanner *yylexAlloc() {
     int chk;
     struct exp_scanner *scanner;
     
-    scanner = sc_malloc(sizeof *scanner);
+    scanner = malloc(sizeof *scanner);
     if (scanner) {
         memset(scanner, 0, sizeof *scanner);
 
@@ -265,7 +265,7 @@ err_out:
 
 
 struct YYSTATE *yystateAlloc() {
-    struct YYSTATE *pState = sc_malloc(sizeof(struct YYSTATE));
+    struct YYSTATE *pState = malloc(sizeof(struct YYSTATE));
 
     if (pState) {
         pState->scope_stack = scopeListCreate();

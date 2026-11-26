@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "sc_memmgr.h"
+#include <stdlib.h>
 
 #include "expparse.h"
 #include "lexsupport.h"
@@ -808,7 +808,7 @@ void yy_push_state(int new_state, struct exp_scanner *scanner) {
         scanner->cond_stack->entry[++scanner->cond_top] = new_state;        
     } else {
         sz = scanner->cond_stack->mlen + 10;
-        p = sc_realloc(scanner->cond_stack->entry, sz * sizeof(int));
+        p = realloc(scanner->cond_stack->entry, sz * sizeof(int));
         if (!p)
             yyerror("condition stack overflow!", 0);
         scanner->cond_stack->entry = p;

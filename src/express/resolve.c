@@ -298,10 +298,12 @@ Refinement collect_refinements_from_conjunction( Expression expr, Scope scope ) 
         }
         
         /* Try direct lookup */
-        target_type = ( Type ) SCOPEfind( scope, lookup_name_lower, SCOPE_FIND_TYPE );
-        
-        if( !target_type || DICT_type != OBJ_TYPE ) {
-            return NULL;
+        {
+            Symbol * found = SCOPEfind( scope, lookup_name_lower, SCOPE_FIND_TYPE );
+            if( !found || found->type != OBJ_TYPE ) {
+                return NULL;
+            }
+            target_type = ( Type )found->data;
         }
         
         /* Validate: target type should be a member of the SELECT */
@@ -844,7 +846,8 @@ void VAR_resolve_types( Variable v ) {
             ERRORreport_with_symbol(INVERSE_BAD_ENTITY,
                                      &v->name->symbol, v->inverse_symbol->name );
         } else {
-            attr = VARfind( type->u.type->body->entity, v->inverse_symbol->name);
+            Symbol * found = VARfind( type->u.type->body->entity, v->inverse_symbol->name );
+            attr = found ? ( Variable )found->data : NULL;
             if( attr ) {
                 v->inverse_attribute = attr;
                 failed |= is_resolve_failed( attr->name );

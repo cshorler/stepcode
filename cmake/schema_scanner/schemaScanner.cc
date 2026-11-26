@@ -23,6 +23,7 @@ extern "C" {
 #include "expparse.h"
 #include "expscan.h"
 #include "express/scope.h"
+#include "express/hash.h"
 #include "genCxxFilenames.h"
 
 #include <string.h>
@@ -320,9 +321,14 @@ void writeLists( const char * schemaName, stringstream & eh, stringstream & ei, 
 }
 
 void printSchemaFilenames( Schema sch ){
+    Hash_Iterator it;
+    Symbol *ep;
+    void *x;
+    filenames_t fn;
     const int numColumns = 2;
     const int colWidth = 75;
     const char * tab = "     ";
+    int ecount = 0, tcount = 0;
 
     stringstream typeHeaders, typeImpls, entityHeaders, entityImpls;
     typeHeaders << tab;
@@ -330,16 +336,11 @@ void printSchemaFilenames( Schema sch ){
     entityHeaders << tab;
     entityImpls << tab;
 
-    int ecount = 0, tcount = 0;
-
-    DictionaryEntry de;
-    void *x;
-    filenames_t fn;
-    DICTdo_init( sch->symbol_table, &de );
-    while( 0 != ( x = DICTdo( &de ) ) ) {
-        switch( DICT_type ) {
+    HASHdo_init( sch->symbol_table, &it, OBJ_ANY );
+    while( (ep = HASHdo( &it )) ) {
+        switch( ep->type ) {
             case OBJ_ENTITY:
-                fn = getEntityFilenames( ( Entity ) x );
+                fn = getEntityFilenames( ( Entity ) ep->data );
                 entityHeaders << std::left << std::setw( colWidth ) << fn.header << " ";
                 entityImpls << std::left << std::setw( colWidth ) << fn.impl << " ";
                 ++ecount;
@@ -350,7 +351,7 @@ void printSchemaFilenames( Schema sch ){
                 }
                 break;
             case OBJ_TYPE: {
-                Type t = ( Type ) x;
+                Type t = ( Type ) ep->data;
                 if( TYPEis_enumeration( t ) && ( TYPEget_head( t ) ) ) {
                     /* t is a renamed enum type, for which exp2cxx
                      * will print a typedef in an existing file */
@@ -385,9 +386,10 @@ void printSchemaFilenames( Schema sch ){
 
 int main( int argc, char ** argv ) {
     /* TODO init globals! */
-
+    Hash_Iterator it;
+    Symbol *ep;
     Schema schema;
-    DictionaryEntry de;
+
     /* copied from fedex.c */
     Express model;
     if( ( argc != 2 && argc != 3 ) || ( strlen( argv[1] ) < 1 ) ) {
@@ -419,9 +421,9 @@ int main( int argc, char ** argv ) {
         exit( result );
     }
 
-    DICTdo_type_init( model->symbol_table, &de, OBJ_SCHEMA );
-    while( 0 != ( schema = ( Schema )DICTdo( &de ) ) ) {
-        printSchemaFilenames( schema );
+    HASHdo_init( model->symbol_table, &it, OBJ_SCHEMA );
+    while( (ep = HASHdo( &it )) ) {
+        printSchemaFilenames( (Schema) ep->data );
     }
 
     EXPRESSdestroy( model );

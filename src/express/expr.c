@@ -173,7 +173,11 @@ static int EXP_resolve_op_dot_fuzzy( Type selection, Symbol sref, Expression * e
     switch( selection->u.type->body->type ) {
         case entity_:
             /* goes through supertypes and their subtypes (!!) */
-            tmp = ENTITYfind_inherited_attribute( selection->u.type->body->entity, sref.name, &w );
+            {
+                Symbol * found = ENTITYfind_inherited_attribute(
+                        selection->u.type->body->entity, sref.name, &w );
+                tmp = found ? ( Variable )found->data : NULL;
+            }
             if( tmp ) {
                 if( w != NULL ) {
                     *where = w;
@@ -833,8 +837,9 @@ Type EXPresolve_op_treat( Expression e, Scope s ) {
     
     /* Now resolve the target type name */
     if( e->symbol.name ) {
-        Scope target_scope = SCOPEfind( s, e->symbol.name, 
-                                        SCOPE_FIND_TYPE | SCOPE_FIND_ENTITY );
+        Symbol * found = SCOPEfind( s, e->symbol.name,
+                                    SCOPE_FIND_TYPE | SCOPE_FIND_ENTITY );
+        Scope target_scope = found ? ( Scope )found->data : NULL;
         if( !target_scope ) {
             ERRORreport_with_symbol( UNDEFINED_TYPE, &e->symbol, 
                                     e->symbol.name );
