@@ -1,0 +1,324 @@
+# STEPcode bindings: Python and Tcl
+
+Status: draft, 26 November 2026. Written from a design session with the
+maintainer. The programs in section 3 are the acceptance tests for both
+languages.
+
+## 1. Goal
+
+Bindings that are simple, powerful and idiomatic, in **Python** and in
+**Tcl**. No C++ transliterated into either language. A user should be
+able to read a product structure, follow it to geometry and joints, and
+set up a simulation study in a few lines that read like the problem.
+
+- **Python:** Python 3.10 or later. The `collections.abc` protocols,
+  `pathlib`-style paths, generators, and the iteration and path idioms
+  of ElementTree and lxml.
+- **Tcl:** Tcl 8.5.9 with TclOO 1.0.2 and the user's shims, which bring
+  it close to 8.6. Tcl 8.6 features relied on: `lmap`, `try`/`finally`,
+  `zlib` (for `.stpZ`/`.stpxZ`; it needs a shim on 8.5), channel
+  transforms, and `tdbc` (for database adapters; `pgtcl` on 8.5).
+  The Tcl binding uses TclOO objects and ensembles, dicts and channels,
+  and follows the same programs. It is built as an "AI factory" task
+  from this spec.
+
+**STEP was designed for this.** ISO 10303 defines four implementation
+levels: exchange files (Part 21), a working form, a shared database and
+knowledge bases. Levels 2 and 3 are SDAI (Part 22), with bindings in
+Parts 23 to 27. We keep SDAI's concepts and drop its API style:
+
+| SDAI (Part 22) | Here |
+|---|---|
+| repository | a source or sink: RDBMS, PLM API, file, archive |
+| SDAI model | `Model` (in memory or streamed) |
+| schema instance | product structure plus the representations it references |
+| entity extent | `model[Type]`, including subtypes |
+| validation functions | `model.validate()`: reports, never refuses to load |
+
+## 2. Decisions
+
+**Target AP242 edition 4** (ISO 10303-242:2025). Portability is the
+reason: it is what we ask vendors to implement. Stepcode's
+`data/ap242` is the WG12 draft N11521; edition 4 is checked at work.
+
+**Encodings.**
+
+| Content | Encoding | Files |
+|---|---|---|
+| Product structure | Part 28, AP242 Domain Model XML | `.stpx`, `.stpxZ` (compressed), `.stpA` (archive, `stpa.ini` lists roots) |
+| Representations | Part 21 | `.stp`, `.stpZ` |
+| Native CAD representations | referenced, opaque | `DataFormat 'CAD'` plus the Document Creation Property |
+
+Rules from the MBx-IF Assembly Structure RP v4.0:
+- Nested stpx files use the EER mechanism. "Specified reference" is
+  deprecated from edition 4 and is not implemented.
+- A reference always names the **uncompressed** file. The resolver finds
+  `wheel.stpZ` when `wheel.stp` is referenced; user code never sees this.
+- Instance names are explicit data (`Occurrence/Id`, mandatory). There is
+  no `Name` on occurrences. Linkage is by `uid`/`uidRef` and containment,
+  never by element order.
+
+**Streams first, files last.**
+
+```
+  sources                        model                   sinks
+  RDBMS / PLM API  --adapter-->                    +--> socket / HTTP / queue
+  .stpx/.stpA      --reader--->  AP242 RP graph --writer--> pipe to a tool
+                                  (streamed)       +--> file (last resort)
+```
+
+- The **unit of streaming** is one Part with everything it contains
+  (versions, views, its occurrences, its children's NAUOs). Root objects
+  may appear in any order (RP section 4.1.3), so parts stream one at a time.
+- **Uids are deterministic**, derived from source keys (RP 4.1.1 style,
+  e.g. `pv--4711`): the same database state gives byte-identical output.
+- **Deltas come later:** a database change feed becomes RP `DeltaChange`
+  messages. How far the RP supports this is still to be checked.
+
+**Column-type codecs.** Adapters share a codec registry (Python:
+psycopg adapters; Tcl: tdbc or pgtcl), not SQL:
+
+| EXPRESS | Postgres | Note |
+|---|---|---|
+| `INTEGER`, `REAL`, `REAL(p)` | `bigint`, `float8`, `numeric(p)` | |
+| `STRING`, `BINARY` | `text`, `bytea` | |
+| `BOOLEAN` / `LOGICAL` | `boolean` / enum(true, false, unknown) | NULL means "unset", so it can't mean UNKNOWN |
+| `ENUMERATION` | `CREATE TYPE … AS ENUM` | `EXTENSIBLE` maps to `ADD VALUE` |
+| defined type + WHERE | `CREATE DOMAIN … CHECK` | complex rules stay in `validate()` |
+| `SELECT` | type tag + value, or one FK per member + CHECK | |
+| numeric `LIST`/`ARRAY`, control nets | `float8[]`, `float8[][][]` | |
+| `SET`/`BAG` of references | junction table | keeps FK integrity |
+| persistent id | `uuid` | |
+| materialised path | `ltree` | encode `.` within labels |
+
+Adapters **report** every lossy mapping (for example `float8` feeding
+`REAL(15)`).
+
+**Two layers.**
+1. **Exact access** to the MIM (Part 21) and the Domain Model (Part 28),
+   from a **data-driven runtime**. Proposed: `exp2python` emits a schema
+   description plus `.pyi` stubs, not per-entity code; the runtime builds
+   classes at import time.
+2. **A practice layer**, written by hand: the RP templates (part,
+   occurrence, feature, interface) as small functions. The programs below
+   use this layer.
+
+**Validation:** values are type-checked on assignment; WHERE rules run in
+`validate()`. Files in the wild break rules and must still load.
+
+## 3. Programs (acceptance tests)
+
+### 3.1 Walk a product structure
+
+```python
+from stepcode import ap242
+
+board = ap242.open("skateboard.stpA")        # .stpx, .stpxZ, .stpA alike
+
+for occ in board.walk():                      # includes the root
+    print(f"{occ.path!s:<28} {occ.part.id:<8} {occ.part.name}")
+```
+
+```
+SKATEBOARD                   SK-100   Skateboard
+SKATEBOARD/Deck.1            DK-200   Deck
+SKATEBOARD/Axle.1            AX-300   Axle assembly
+SKATEBOARD/Axle.1/Wheel.1    WH-400   Wheel
+SKATEBOARD/Axle.1/Wheel.2    WH-400   Wheel
+SKATEBOARD/Axle.2            AX-300   Axle assembly
+SKATEBOARD/Axle.2/Wheel.1    WH-400   Wheel
+SKATEBOARD/Axle.2/Wheel.2    WH-400   Wheel
+```
+
+An occurrence is one physical instance:
+
+| Member | Meaning |
+|---|---|
+| `occ.path` | materialised path; `pathlib`-like (`.parent`, `.name`, `/`, `in`); `str()` gives the text |
+| `occ.part` | the definition (shared by all four wheels) |
+| `occ.name` | its own Id, e.g. `Wheel.1` |
+| `occ.placement` | world transform, composed along the path |
+| `occ.parent` | the occurrence above; `None` at the root |
+
+Idioms, borrowed rather than invented:
+
+| Idiom | From | Here |
+|---|---|---|
+| `for child in elem`, `len(elem)` | ElementTree | `for child in occ` |
+| `elem.iter(tag)` | ElementTree | `occ.iter(part=…)`: all descendants, filtered |
+| `find`, `findall("a/b")` | ElementPath | `board.find("Axle.2/Wheel.1")`, `board.findall("*/Wheel.*")` |
+| `getparent()`, `getpath()` | lxml | `occ.parent`, `occ.path` |
+| `.parent`, `/`, `.name` | pathlib | on `occ.path` |
+| `iterparse` | both | `ap242.iterparse(stream)` yields parts as they arrive |
+
+### 3.2 Representations
+
+```python
+axle = board.find("Axle.2")
+for rep in axle.part.representations:        # CATIA: RepReferences
+    print(rep.format, rep.file)              # STEP AP242  axle.stp
+    if rep.is_step:
+        shape = rep.load()                   # Part 21, parsed lazily
+    else:
+        print(rep.creating_system)           # native CAD: opaque, described
+```
+
+### 3.3 Interfaces between occurrences
+
+```python
+for joint in board.interfaces:
+    a, b = joint.sides                       # each side: occurrence + feature
+    print(joint.method, a.occurrence.path, a.feature,
+          "<->", b.occurrence.path, b.feature)
+```
+
+Interfaces attach to **occurrences**, not definitions: each axle
+instance joins the deck in a different place. In AP242 they use the
+Interface module (from AP239, also in AP242): connector definitions and
+occurrences, `Interface_connection`, and `Interface_specification` for
+n-ary joints. The mapping is still open (section 5).
+
+### 3.4 Method and idealisation
+
+Both types come from a **catalogue** in the database, not Python
+classes. The catalogue records refinement and changes as the design
+matures.
+
+```python
+joint.method                       # None: nothing known yet
+joint.method = catalogue["fastener_row"](fastener="HL10-6", count=23,
+                                         pitch=25*mm)
+joint.method.type.is_a("fastened") # True: fastener_row refines fastened
+joint.method.stage                 # detail
+joint.method.params                # {fastener: HL10-6, count: 23, pitch: 25 mm}
+board.interfaces.where(type="fastened")   # includes refinements
+```
+
+Idealisations are **derived**, several at once, one per model kind:
+
+```python
+ideal = joint.idealise(models["structural.global"])
+ideal                              # spring(k = 2.0e7 N/m)
+ideal.source                       # rule fastened → structural.global
+                                   #   (inherited from fastener_row)
+```
+
+Resolution:
+1. an **explicit** idealisation set on this joint;
+2. the **most specific rule** for the pair (method kind, model kind),
+   walking up both refinement trees. A tie between rules is **reported**
+   as an ambiguity, never silently resolved;
+3. the **generic default** for the model kind: tie or glue. This applies
+   before the method is known.
+
+| Rule | Method | Model | Idealisation |
+|---|---|---|---|
+| default | `joined` | `fem` | tie |
+| A | `fastened` | `fem.structural.global` | spring(k) |
+| B | `fastener_row` | `fem.structural.detail` | fasteners |
+| C | `fastened` | `fem.dynamics` | spring(k, damping) |
+
+**Model kinds** are a catalogue taxonomy (`fem.structural.global`,
+`fem.dynamics.nvh`, `fem.thermal`, …). A new kind is one catalogue
+entry, and it inherits its parent's rules until a more specific rule
+exists.
+
+### 3.5 Local refinement and representation choice
+
+```python
+model = analysis.model("structural.global")
+zone = model.refine(
+    board.interfaces.where(near=frame_24, within=500*mm)
+    | board.features.where(near=frame_24, within=500*mm),
+    to="structural.detail.bearing-bypass",
+)
+
+model.represent(part)              # chooses a stored representation
+model.represent(joint)             # derives an idealisation (3.4)
+```
+
+- A zone is a **selection**: by path, type or proximity (`near`, answered
+  by a bounding-volume index where one exists). It selects interfaces
+  **and** features (skin and doublers around the fasteners).
+- Zones nest; the **innermost** zone containing an item sets its model kind.
+- For a part, a finer model kind selects a different stored
+  representation (several RepReferences per Reference; AP242 defining
+  and auxiliary geometric models). For a joint, it changes the rule
+  lookup. Callers don't need to know which.
+
+### 3.6 Study (simulation configuration)
+
+```python
+study = board.study("frame-24 bearing/bypass")
+study.change(".../frame-24#skin",
+             method=catalogue["fastener_row"](count=30, rows=2))
+study.model("structural.global")
+study.refine(study.interfaces.where(near=frame_24, within=500*mm),
+             to="structural.detail.bearing-bypass")
+
+for joint in study.interfaces:
+    print(joint.path, study.represent(joint))
+```
+
+- A study is an **overlay**: a child state holding only the changes,
+  plus a model kind, zones and (later) load cases. The base design is
+  never modified.
+- A study is storable, shareable and **streamable as a delta**.
+- AP243 (MoSSEC) covers simulation studies and their configurations. Its
+  fit is unverified; check it before inventing an encoding.
+
+## 4. Programs still to design
+
+1. **Write** an mdiga-shaped product from a database adapter: parts,
+   placed instances (one part instanced twice), NURBS skins
+   (`b_spline_surface_with_knots`), features as `shape_aspect`s, one
+   interface.
+
+   ```python
+   def from_db(db):                          # adapter: rows in, RP objects out
+       for part in db.parts():
+           yield ap242.Part(id=part.id, version=part.state, name=part.name,
+                            usages=[...], representations=[...])
+
+   with ap242.writer(sink) as out:           # socket, HTTP body, gzip, file
+       for obj in from_db(db):
+           out.send(obj)
+   ```
+2. **Round trip:** write, read back, and get the same structure, paths,
+   placements, `connected`/`near` answers, and content hash.
+3. **Validate:** WHERE-rule and RP-rule problems are reported, with the
+   instance and rule named, without refusing to load.
+4. **Compare studies** (open): the same zone under three fastener
+   configurations. Three studies, or one study with variants?
+
+## 5. Open questions
+
+| Question | Note |
+|---|---|
+| Domain Model source: EXPRESS (via our parser, Part 28 configuration) or the published XSD | the `.stpx` namespace is under `standards.iso.org/iso/ts/10303/-4442/`; check what is published there |
+| Edition 4 MIM long form: can it be redistributed in `data/`? | the maintainer checks at work |
+| Interface module: MIM and DM-XML mapping | the ARM is clear; in the WG12 draft MIM, `interface_connection` is a subtype of `group` |
+| T-splines | Part 42 has no T-spline entity: multiple NURBS patches, or a native file |
+| Tcl 8.5 compression | no `zlib` before 8.6: shim needed for `.stpZ`/`.stpxZ` |
+| Catalogue in the stream: carried (self-describing) or named (ExternalClassSystem) | |
+| Class naming | PEP 8 (`Circle`) proposed; EXPRESS is case-insensitive |
+
+## 6. Findings (seed for standards and project feedback)
+
+1. **AP242 edition 4, `styled_item` WR3.** `styled_item_target` is a
+   SELECT of `geometric_representation_item`, `mapped_item`,
+   `representation` and `topological_representation_item`, with no
+   `BASED_ON` extension. The branch guarded by
+   `'…SET_REPRESENTATION_ITEM' IN TYPEOF(item)` can therefore never be
+   true. The WG12 draft N11521 still lists `set_representation_item` in
+   the SELECT. Report to WG12.
+2. **Stepcode PE056.** A QUERY source that is not provably an aggregate
+   should be a **warning**, not an error: ISO 10303-11:2004 §12.6.7(b)
+   says the source "shall *evaluate* to an aggregate value". `TREAT`
+   (develop, PR #13) is not part of ISO 10303-11:2004.
+3. **exp2python on develop** generates `from SCL import …`, but the
+   runtime package is now `stepcode`, so generated modules do not import.
+4. **`stepcode.Model.__init_`** has a typo (a single trailing
+   underscore), so the constructor never runs.
+5. **No bridge** from the Part 21 parser (generic `SimpleEntity` tree) to
+   the generated classes: a `.stp` file cannot be opened as objects.
