@@ -178,6 +178,18 @@ representations wait until a need is demonstrated: with IGA, NURBS are
 the analysis form and tessellation is only for rendering; results such
 as deflections stay in the application.
 
+**Database contract is SQL.** Language-neutral, as SDAI Part 22 was:
+the application implements a fixed `step_source` schema as plain views
+over its own tables (flat data: parts, usages, representations, digests);
+the generic extension provides functions for walks and streams
+(`step.stpx(product, scope)`, `step.p21(digest)`, `step.within(envelope)`,
+`step.validate(product)`), since filters do not push into recursive
+CTEs. No copies: the only stored derivatives are digest-keyed caches,
+which cannot go stale. Every client language with a Postgres driver gets
+access without a binding. Extension language is internal (prototype in
+PL/Python, hot paths later in C or Rust/pgrx). The Python `Source`
+protocol and a TclOO equivalent remain for non-database sources.
+
 **Two layers.**
 1. **Exact access** to the MIM (Part 21) and the Domain Model (Part 28),
    from a **data-driven runtime**. Proposed: `exp2python` emits a schema
@@ -351,6 +363,47 @@ for joint in study.interfaces:
 - AP243 (MoSSEC) covers simulation studies and their configurations. Its
   fit is unverified; check it before inventing an encoding.
 
+### 3.7 Validate
+
+```python
+board = ap242.open(src)                 # loads even when rules are broken
+for p in board.validate():              # lazy: problems as found
+    print(p)
+# error  #1234 styled_item.WR3  ISO 10303-242 MIM: FALSE
+# error  /Skateboard/Axle.2  rp.assembly.unique-sibling-id  RP 4.0 s7.2
+# note   #88 shape_aspect.WR1  UNKNOWN (optional attribute unset)
+
+report = board.validate(rules=["schema", "where", "rp", "mdiga"])
+report.errors, report.warnings, report.ok
+p.severity, p.rule, p.instance, p.path, p.reference, p.explain()
+
+@ap242.rule("mdiga.interface.sides-exist")       # application rules
+def sides_exist(model):
+    for i in model.interfaces:
+        for side in i.sides:
+            if side.feature is None:
+                yield ap242.Problem(i, "side has no feature")
+```
+
+- Rule sets, in order: `schema` (types, cardinality, UNIQUE), `where`
+  (domain and global rules), `rp` (recommended-practice rules), and
+  application rules registered by plugins.
+- Three outcomes per rule, as Part 11 defines: FALSE is a violation;
+  UNKNOWN is not a violation (reported as a note); a rule the runtime
+  cannot evaluate is reported as `not-evaluated`, never silently passed.
+- Rules whose guard can never hold for the schema as published (the
+  PE056 `styled_item.WR3` case) are reported once per schema, with the
+  explanation, not once per instance.
+- Results are a pure function of (content digest, rule-set version), so
+  they are cached per Part like any other derivative; re-validating an
+  unchanged product is lookups only.
+- WHERE and global rules are compiled from the EXPRESS AST produced by
+  the parser rewrite into the runtime language; this is the main
+  dependency on that work.
+- Same in Tcl (`foreach p [$model validate] { dict get $p rule }`), in
+  SQL (`SELECT * FROM step.validate(product)`), and as a CLI with exit
+  status for CI.
+
 ## 4. Programs still to design
 
 1. **Write** an mdiga-shaped product from a database adapter: parts,
@@ -370,8 +423,6 @@ for joint in study.interfaces:
    ```
 2. **Round trip:** write, read back, and get the same structure, paths,
    placements, `connected`/`near` answers, and content hash.
-3. **Validate:** WHERE-rule and RP-rule problems are reported, with the
-   instance and rule named, without refusing to load.
 4. **Compare studies** (open): the same zone under three fastener
    configurations. Three studies, or one study with variants?
 
