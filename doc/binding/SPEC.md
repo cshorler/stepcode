@@ -157,6 +157,22 @@ an FE mesh is itself a tessellation. Consequences:
   space (bounding-volume index, e.g. mdiga bvol/obb), so a client never
   pulls the whole product.
 
+**Digests come from the source when it has them.** mdiga (26 Nov 2026)
+stores a content digest per representation, part and assembly (a tree,
+ids excluded), apart from its identity hash, and looks up any digest by
+one indexed read. The binding treats a source digest as an opaque cache
+key and ETag; it computes its own only when the source has none.
+Identity (uids, ids) and content (digest) stay separate.
+
+**Access shape (mdiga author's intent).** The product structure is read
+from the database as stpx through an adapter (an application component
+or a database extension); representations are streamed on request over a
+separate connection; the octree and spatial envelopes are queryable
+remotely. Which side owns the adapter is open. Tessellated and blob-held
+representations wait until a need is demonstrated: with IGA, NURBS are
+the analysis form and tessellation is only for rendering; results such
+as deflections stay in the application.
+
 **Two layers.**
 1. **Exact access** to the MIM (Part 21) and the Domain Model (Part 28),
    from a **data-driven runtime**. Proposed: `exp2python` emits a schema
