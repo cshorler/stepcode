@@ -1,0 +1,71 @@
+(* One of each EXPRESS feature the Python runtime must handle.
+   Used by test_schema_runtime.py and test_p21_io.py. *)
+SCHEMA slice_schema;
+
+TYPE label = STRING; END_TYPE;
+TYPE distance = REAL; END_TYPE;
+TYPE positive_distance = distance; WHERE wr1: SELF > 0.0; END_TYPE;
+TYPE flag = LOGICAL; END_TYPE;
+TYPE colour = ENUMERATION OF (red, green, blue); END_TYPE;
+TYPE size_select = SELECT (distance, label); END_TYPE;
+TYPE item_select = SELECT (point, line); END_TYPE;
+TYPE coordinates = LIST [1:3] OF distance; END_TYPE;
+
+ENTITY item ABSTRACT SUPERTYPE;
+  name : label;
+END_ENTITY;
+
+ENTITY point SUBTYPE OF (item);
+  xyz : coordinates;
+INVERSE
+  held_by : SET [0:?] OF holder FOR part;
+END_ENTITY;
+
+ENTITY line SUBTYPE OF (item);
+  start  : point;
+  finish : point;
+DERIVE
+  length_of : distance := 0.0;
+END_ENTITY;
+
+ENTITY tagged;
+  tag     : OPTIONAL label;
+  colour  : colour;
+  size    : size_select;
+  visible : flag;
+END_ENTITY;
+
+ENTITY group;
+  members : SET [1:?] OF item_select;
+  weights : LIST [0:?] OF LIST [2:2] OF REAL;
+END_ENTITY;
+
+ENTITY holder;
+  part : point;
+END_ENTITY;
+
+ENTITY unit;
+  dims : INTEGER;
+END_ENTITY;
+
+ENTITY metre SUBTYPE OF (unit);
+DERIVE
+  SELF\unit.dims : INTEGER := 1;
+END_ENTITY;
+
+ENTITY named_thing SUBTYPE OF (unit);
+  label_text : label;
+END_ENTITY;
+
+ENTITY relation;
+  name : label;
+END_ENTITY;
+
+ENTITY property;
+  name : label;
+END_ENTITY;
+
+ENTITY both SUBTYPE OF (relation, property);
+END_ENTITY;
+
+END_SCHEMA;
