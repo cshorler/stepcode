@@ -517,3 +517,15 @@ the Tcl factory supplies a small one for the subset used by policies.
    underscore), so the constructor never runs.
 5. **No bridge** from the Part 21 parser (generic `SimpleEntity` tree) to
    the generated classes: a `.stp` file cannot be opened as objects.
+- **AP209 has no isogeometric analysis.** In the repo's AP209 MIM
+  (WG12 N8334, TS 10303-409) an element is a fixed shape
+  (`volume_3d_element_shape`: hexahedron, wedge, tetrahedron, pyramid;
+  `element_2d_shape`) of `element_order` linear, quadratic or cubic:
+  Lagrange-type elements. No spline or Bernstein basis; NURBS appear only
+  as geometry linked via `element_geometric_relationship`. An IGA model
+  (NURBS geometry is the analysis basis; results as control-point
+  fields) has no STEP home. Not checked against the published ed.2/ed.3.
+- **Long-term archiving (LOTAR, EN/NAS 9300) is out of scope for now**
+  (mdiga is not work, and archiving is only potentially needed later).
+  Kept in mind: recompute-on-demand does not survive decades; retention
+  by reachability from pinned roots; digests name their algorithm.
