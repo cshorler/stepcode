@@ -363,46 +363,96 @@ for joint in study.interfaces:
 - AP243 (MoSSEC) covers simulation studies and their configurations. Its
   fit is unverified; check it before inventing an encoding.
 
-### 3.7 Validate
+### 3.7 Receive, audit and accept
+
+The case: exports from suppliers and vendors (mdiga is one more sender).
+No rule engine in the application's path; Python idioms only.
 
 ```python
-board = ap242.open(src)                 # loads even when rules are broken
-for p in board.validate():              # lazy: problems as found
-    print(p)
-# error  #1234 styled_item.WR3  ISO 10303-242 MIM: FALSE
-# error  /Skateboard/Axle.2  rp.assembly.unique-sibling-id  RP 4.0 s7.2
-# note   #88 shape_aspect.WR1  UNKNOWN (optional attribute unset)
+# Building: constructors refuse bad data, like datetime(2026, 13, 1)
+ap242.Usage(child=wheel, name="Wheel.1", at=[[1, 0], [0]])
+# ValueError: placement must be a 4x4 or 3x4 matrix
 
-report = board.validate(rules=["schema", "where", "rp", "mdiga"])
-report.errors, report.warnings, report.ok
-p.severity, p.rule, p.instance, p.path, p.reference, p.explain()
+# Quiet (default): loads, says nothing, keeps what loading noticed
+board = ap242.open("supplier.stpx")
+board.problems                      # also occ.problems, part.problems
 
-@ap242.rule("mdiga.interface.sides-exist")       # application rules
-def sides_exist(model):
-    for i in model.interfaces:
-        for side in i.sides:
-            if side.feature is None:
-                yield ap242.Problem(i, "side has no feature")
+# Audit: check everything, skip nothing, keep a record
+board = ap242.open("supplier.stpx", audit="supplier-v3")
+a = board.audit
+a.accepted                          # judged against the named policy
+print(a)                            # human summary
+a.save("supplier.stpx.audit.json")  # or into the database, by digest
+a.check()                           # ExceptionGroup if rejected
+
+try:
+    a.check()
+except* ap242.StructureError as eg:
+    reply_to_supplier(eg.exceptions)
+except* ap242.GeometryError as eg:
+    send_to_healing(eg.exceptions)
 ```
 
-- Rule sets, in order: `schema` (types, cardinality, UNIQUE), `where`
-  (domain and global rules), `rp` (recommended-practice rules), and
-  application rules registered by plugins.
-- Three outcomes per rule, as Part 11 defines: FALSE is a violation;
-  UNKNOWN is not a violation (reported as a note); a rule the runtime
-  cannot evaluate is reported as `not-evaluated`, never silently passed.
-- Rules whose guard can never hold for the schema as published (the
-  PE056 `styled_item.WR3` case) are reported once per schema, with the
-  explanation, not once per instance.
-- Results are a pure function of (content digest, rule-set version), so
-  they are cached per Part like any other derivative; re-validating an
-  unchanged product is lookups only.
-- WHERE and global rules are compiled from the EXPRESS AST produced by
-  the parser rewrite into the runtime language; this is the main
-  dependency on that work.
-- Same in Tcl (`foreach p [$model validate] { dict get $p rule }`), in
-  SQL (`SELECT * FROM step.validate(product)`), and as a CLI with exit
-  status for CI.
+```
+Audit of supplier.stpx  (digest 3f9a..., policy supplier-v3 @ 81c2...,
+                         rules 2026.1)
+Sender: ACME Aero / exporter X 2025x / 2026-11-26
+REJECTED: 2 errors, 1 warning, 1 not evaluated
+  error    /Skateboard/Axle.2   same name used twice under Skateboard
+  error    Wheel rev B          shape file 'wheel.stp' not found
+  warning  Deck                 no units on the shape context
+  waived   styled_item WR3      guard can never hold in AP242 2025
+```
+
+- Messages are in domain terms; the EXPRESS rule and RP section ride as
+  an exception note (PEP 678 `add_note`) for experts.
+- Quiet mode checks only what loading must anyway; it costs nothing.
+- An audit is a record: sender (from the header), input digest, merged
+  policy digest, rule-set version. Same input and rules give the same
+  audit, so it is cached and stored beside the data. A sender (mdiga)
+  may audit its own stream and ship the audit digest.
+- Part 11 outcomes: FALSE is a violation, UNKNOWN is not (a note), and a
+  check the runtime cannot evaluate is reported `not evaluated`, never
+  passed silently.
+
+**Policies are TOML files**, so users and deployers change and add them
+the standard way:
+
+```toml
+# policies/supplier-v3.toml
+extends = "ap242-rp-4.0"       # shipped with stepcode
+description = "Supplier deliveries, programme X"
+
+[require]
+units = "mm"
+formats = ["STEP AP242"]       # native CAD representations not accepted
+
+[severity]                     # error | warning | ignore
+"structure.duplicate-name" = "error"
+"geometry.missing-units"   = "warning"
+"presentation.*"           = "ignore"
+
+[waive]                        # a waiver needs a reason
+"schema.styled_item.WR3" = "guard can never hold in AP242 2025 (PE056)"
+```
+
+- Search path, later wins: shipped with stepcode; installed by packages
+  (entry point `stepcode.policies`); `/etc/stepcode/policies`;
+  `~/.config/stepcode/policies`; `./policies`; `STEPCODE_POLICY_PATH`.
+  A file path also works.
+- `extends` keeps deployment policies to their differences.
+- Check names are documented, stable domain names
+  (`structure.duplicate-name`); single EXPRESS rules are addressable as
+  `schema.<entity>.<rule>`. Naming scheme still to settle.
+- CLI: `stepcode policy list`, `stepcode policy show NAME` (merged, with
+  sources), `stepcode audit FILE --policy NAME` (exit status for CI).
+- WHERE and global rules are compiled from the EXPRESS AST of the
+  parser rewrite: the main dependency on that work.
+
+Tcl: strict failures raise with `-errorcode {AP242 STRUCTURE}` etc.,
+caught by `try ... trap`; `$board problems`; `$board audit` returns a
+dict; `ap242 audit format $a`. Tcl 8.5 has no standard TOML reader, so
+the Tcl factory supplies a small one for the subset used by policies.
 
 ## 4. Programs still to design
 
